@@ -14,6 +14,8 @@ struct Recording: Identifiable, Hashable {
     let frameRate: Double?
     let audioTracks: Int
     let bitrate: Double
+    var hasTranscript = false
+    var hasNotes = false
 
     var hasVideo: Bool { width != nil }
     var resolutionLabel: String? {
@@ -172,7 +174,8 @@ final class RecordingLibrary {
             out.append(Recording(url: url, title: url.deletingPathExtension().lastPathComponent,
                                  createdAt: v.creationDate ?? modified, size: size, duration: info.duration,
                                  width: info.width, height: info.height, videoCodec: info.codec,
-                                 frameRate: info.frameRate, audioTracks: info.audioTracks, bitrate: info.bitrate))
+                                 frameRate: info.frameRate, audioTracks: info.audioTracks, bitrate: info.bitrate,
+                                 hasTranscript: TranscriptFile.exists(for: url), hasNotes: NotesFile.exists(for: url)))
         }
         return (out, newCache)
     }
@@ -231,18 +234,20 @@ final class RecordingLibrary {
         if dest == recording.url { return dest }
         if FileManager.default.fileExists(atPath: dest.path) { throw LibraryError.exists(clean) }
         try FileManager.default.moveItem(at: recording.url, to: dest)
+        Sidecars.move(from: recording.url, to: dest)
         thumbnails.removeObject(forKey: recording.url as NSURL)
         if let i = recordings.firstIndex(of: recording) {
             let r = recording
             recordings[i] = Recording(url: dest, title: clean, createdAt: r.createdAt, size: r.size, duration: r.duration,
                                       width: r.width, height: r.height, videoCodec: r.videoCodec, frameRate: r.frameRate,
-                                      audioTracks: r.audioTracks, bitrate: r.bitrate)
+                                      audioTracks: r.audioTracks, bitrate: r.bitrate, hasTranscript: r.hasTranscript, hasNotes: r.hasNotes)
         }
         return dest
     }
 
     func moveToTrash(_ recording: Recording) throws {
         try FileManager.default.trashItem(at: recording.url, resultingItemURL: nil)
+        Sidecars.trash(for: recording.url)
         recordings.removeAll { $0.url == recording.url }
         thumbnails.removeObject(forKey: recording.url as NSURL)
     }

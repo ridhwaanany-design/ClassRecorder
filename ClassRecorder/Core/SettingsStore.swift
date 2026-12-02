@@ -16,6 +16,12 @@ final class SettingsStore {
             applyDockIcon()
         }
     }
+    var autoTranscribe: Bool { didSet { defaults.set(autoTranscribe, forKey: "autoTranscribe") } }
+    /// BCP-47 language for transcripts; empty means the Mac's language.
+    var transcriptLanguage: String { didSet { defaults.set(transcriptLanguage, forKey: "transcriptLanguage") } }
+    /// Also listen for this language inside lectures (e.g. "ar-SA" for Arabic quotations); empty = off.
+    var transcriptSecondLanguage: String { didSet { defaults.set(transcriptSecondLanguage, forKey: "transcriptSecondLanguage") } }
+    var autoNotes: Bool { didSet { defaults.set(autoNotes, forKey: "autoNotes") } }
     var recentTitles: [String] { didSet { defaults.set(recentTitles, forKey: "recentTitles") } }
     var hasCompletedOnboarding: Bool { didSet { defaults.set(hasCompletedOnboarding, forKey: "hasCompletedOnboarding") } }
 
@@ -52,6 +58,10 @@ final class SettingsStore {
         hideWindowWhileRecording = defaults.object(forKey: "hideWindowWhileRecording") as? Bool ?? true
         notifyWhenSaved = defaults.object(forKey: "notifyWhenSaved") as? Bool ?? true
         showDockIcon = defaults.object(forKey: "showDockIcon") as? Bool ?? true
+        autoTranscribe = defaults.object(forKey: "autoTranscribe") as? Bool ?? true
+        transcriptLanguage = defaults.string(forKey: "transcriptLanguage") ?? ""
+        transcriptSecondLanguage = defaults.string(forKey: "transcriptSecondLanguage") ?? ""
+        autoNotes = defaults.object(forKey: "autoNotes") as? Bool ?? true
         recentTitles = defaults.stringArray(forKey: "recentTitles") ?? []
         hasCompletedOnboarding = defaults.bool(forKey: "hasCompletedOnboarding")
         try? FileManager.default.createDirectory(at: recordingsFolder, withIntermediateDirectories: true)

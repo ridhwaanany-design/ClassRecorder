@@ -38,6 +38,9 @@ struct SettingsView: View {
                 LabeledContent("Pause / resume", value: "⌥⇧⌘P")
                 LabeledContent("Start / stop from the menu bar", value: "⌥-click the icon")
             }
+            Section("Transcripts & class notes") {
+                TranscriptSettings()
+            }
             Section("AI & automation") {
                 AutomationSettings()
             }
@@ -273,12 +276,31 @@ private struct IdleMenuContent: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                HStack(spacing: 8) {
+                    ShareMenu(recording: last)
+                    if let busy = busyLabel(last.url) {
+                        ProgressView().controlSize(.mini)
+                        Text(busy).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    } else if last.hasNotes {
+                        Button { app.selectedRecording = last.url; UserDefaults.standard.set("Notes", forKey: "libraryDetailTab"); app.showMain(.library) } label: {
+                            Label("Notes", systemImage: "sparkles")
+                        }
+                    }
+                }
+                .controlSize(.small)
+                SharePreparingBar(recording: last)
             }
         }
         .onAppear {
             if s.options.micEnabled { MicMonitor.shared.start(device: app.devices.microphone(for: s.options.micDeviceID)) }
         }
         .onDisappear { MicMonitor.shared.stop() }
+    }
+
+    private func busyLabel(_ url: URL) -> String? {
+        if let s = app.notes.status[url], s.isActive { return s.label }
+        if let s = app.transcripts.status[url], s.isActive { return s.label }
+        return nil
     }
 }
 
@@ -403,5 +425,78 @@ struct AutomationSettings: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         copied = what
+    }
+}
+
+struct TranscriptSettings: View {
+    @Environment(AppModel.self) private var app
+    @State private var languages: [Locale] = []
+    @State private var second: [Locale] = []
+
+    var body: some View {
+        @Bindable var s = app.settings
+        Toggle("Transcribe every recording automatically", isOn: $s.autoTranscribe)
+        Picker("Language", selection: $s.transcriptLanguage) {
+            Text("Same as this Mac (\(Transcriber.displayName(Locale.current)))").tag("")
+            ForEach(languages, id: \.identifier) { l in Text(Transcriber.displayName(l)).tag(l.identifier(.bcp47)) }
+        }
+        .task {
+            languages = await Transcriber.supportedLanguages().sorted { Transcriber.displayName($0) < Transcriber.displayName($1) }
+            second = await Transcriber.secondaryLanguages()
+        }
+        if Transcriber.usesModernEngine {
+            Picker("Also listen for", selection: $s.transcriptSecondLanguage) {
+                Text("Nothing else").tag("")
+                ForEach(second, id: \.identifier) { l in Text(Transcriber.displayName(l)).tag(l.identifier(.bcp47)) }
+            }
+            Text("For quotations in another language, such as Arabic verses in an English class. They are written in their own script, never transliterated.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        WordFixesEditor()
+        Toggle("Make class notes after each transcript", isOn: $s.autoNotes)
+            .disabled(app.notes.unavailableReason != nil)
+        if let why = app.notes.unavailableReason {
+            Text(why).font(.caption).foregroundStyle(.orange)
+        } else {
+            Text("Notes are written by Apple Intelligence on this Mac: it reads the class, cleans the transcript in several passes, then writes notes with timestamps, diagrams and review questions. Nothing is uploaded.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct WordFixesEditor: View {
+    @State private var fixes = WordFixes.all()
+    @State private var heard = ""
+    @State private var meant = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Word fixes").font(.headline)
+            Text("Teach transcripts to spell terms they mishear, like “clios” → “qiyas”. Applied to every new transcript.")
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(fixes, id: \.heard) { f in
+                HStack {
+                    Text(f.heard).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
+                    Text(f.meant)
+                    Spacer()
+                    Button { WordFixes.remove(f.heard); fixes = WordFixes.all() } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless).help("Remove")
+                }
+            }
+            HStack {
+                TextField("Heard", text: $heard).textFieldStyle(.roundedBorder)
+                Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
+                TextField("Meant", text: $meant).textFieldStyle(.roundedBorder).onSubmit(add)
+                Button("Add", action: add).disabled(heard.isEmpty || meant.isEmpty)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func add() {
+        WordFixes.set(heard, meant)
+        fixes = WordFixes.all()
+        heard = ""; meant = ""
     }
 }

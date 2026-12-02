@@ -235,6 +235,9 @@ final class RecorderController {
             if let app {
                 await app.library.refreshNow()
                 app.selectedRecording = result.url
+                if app.settings.autoTranscribe, (app.library.recording(at: result.url)?.audioTracks ?? 0) > 0 {
+                    app.transcripts.transcribe(result.url)
+                }
                 if app.settings.notifyWhenSaved {
                     Notifier.recordingSaved(url: result.url, duration: result.duration, size: Self.size(of: result.url))
                 }

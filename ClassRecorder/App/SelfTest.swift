@@ -381,6 +381,16 @@ final class SelfTest {
         app.selectedRecording = app.library.recordings.first?.url
         try? await Task.sleep(nanoseconds: 1_200_000_000)
         check("library", await windowShot(name: "ui-library"))
+        if let rec = app.library.recordings.first(where: { $0.hasNotes }) ?? app.library.recordings.first(where: { $0.hasTranscript }) {
+            app.selectedRecording = rec.url
+            for tab in ["Transcript", "Notes"] {
+                UserDefaults.standard.set(tab, forKey: "libraryDetailTab")
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                check("\(tab.lowercased()) tab", await windowShot(name: "ui-\(tab.lowercased())"))
+            }
+            UserDefaults.standard.set("Details", forKey: "libraryDetailTab")
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
         if let rec = app.library.recordings.first(where: { $0.hasVideo }) ?? app.library.recordings.first {
             app.selectedRecording = rec.url
             app.editing = rec

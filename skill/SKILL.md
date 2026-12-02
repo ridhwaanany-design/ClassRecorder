@@ -37,7 +37,16 @@ claude mcp add classrecorder -- /Applications/ClassRecorder.app/Contents/MacOS/C
 ```
 
 Other MCP clients: command `/Applications/ClassRecorder.app/Contents/MacOS/ClassRecorder`, args `["--cli", "mcp"]`.
-Tools: start_recording, stop_recording, pause_recording, resume_recording, toggle_mic_mute, get_status, list_devices, list_recordings, analyze_silence, edit_recording, export_recording, open_app.
+Tools (31):
+- Recording: start_recording, stop_recording, pause_recording, resume_recording, toggle_mic_mute, get_status, list_devices
+- Library: list_recordings, search_recordings (also searches what was said), get_recording, rename_recording, delete_recording (needs confirm), show_recording, open_app
+- Transcripts & notes: transcribe_recording, get_transcript, make_class_notes, get_class_notes, export_notes_pdf, word_fixes, list_languages
+- Background jobs in the app: queue_in_app, get_jobs, cancel_job
+- Editing: analyze_silence, edit_recording, export_recording
+- Settings & system: get_settings, update_settings, system_info
+
+Resources: every transcript (`classrecorder://transcript/<path>`, text) and set of class notes (`classrecorder://notes/<path>`, Markdown).
+Prompts: study_guide, quiz_me, summarize_class, revision_plan.
 
 ## Control (all output is JSON)
 
@@ -58,6 +67,13 @@ Tools: start_recording, stop_recording, pause_recording, resume_recording, toggl
 | Trim / cut | `classrecorder edit FILE --trim 2:00-58:30 --cut 20:00-25:00` |
 | Replace the original instead of saving a copy | add `--replace` (original goes to the Trash) |
 | Compress for sharing | `classrecorder export FILE --preset compatible1080` (also smallHEVC1080, small720, tiny540, audioOnly, mp4Copy) |
+| Transcribe (on this Mac) | `classrecorder transcribe FILE [--language en-US] [--also ar-SA]` → `FILE.transcript.txt`, a `[hh:mm:ss]` timestamp on every line |
+| Read a transcript | `classrecorder transcript FILE [--format timestamps/text/srt/vtt/markdown]` (prints plain text) |
+| Class notes (Apple Intelligence) | `classrecorder notes FILE --make [--pdf notes.pdf]` → `FILE.notes.md`; without `--make` prints existing notes |
+| Find a class by what was said | `classrecorder search --query "qiyas"` |
+| Teach spellings | `classrecorder fixes --heard clios --meant qiyas [FILE]` |
+| Details, rename, trash | `classrecorder info FILE`, `rename FILE --name NEW`, `delete FILE --confirm` |
+| Background job in the app | `classrecorder queue FILE --what notes`, then `classrecorder jobs` |
 
 Times are seconds or `m:ss` / `h:mm:ss`. Cut/trim edits copy the video without re-encoding and finish in seconds even for long classes; speed changes re-encode with pitch-corrected audio.
 
@@ -69,3 +85,6 @@ Recordings are saved in `~/Movies/ClassRecorder` by default (see `classrecorder 
 - After `stop`, report the saved file path, duration and size from the JSON.
 - Prefer `edit` (non-destructive copy) over `--replace` unless the user asks to replace.
 - If a command returns `"ok": false`, show the `error` text to the user; permission errors mean the user must allow access in System Settings.
+- Transcripts and notes are made entirely on the Mac. Notes need macOS 26 with Apple Intelligence turned on; `list_languages` says whether they're available. A one-hour class takes a couple of minutes to transcribe and longer for notes, so use `queue_in_app` + `get_jobs` for long classes.
+- Arabic quotations (verses, hadith) are written in Arabic script when the second language is `ar-SA`. Never "correct" them into transliteration.
+- Never delete a recording without the user's explicit request (`delete_recording` needs `confirm: true`).

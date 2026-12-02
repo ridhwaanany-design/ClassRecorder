@@ -18,7 +18,10 @@ Native macOS app · menu bar timer you can't miss · built-in library and editor
 - **Recordings library** — every recording with thumbnail, date, length, size and resolution; play, rename, share, reveal, delete.
 - **Fast editing** — trim, cut, clip, **remove silences** automatically, and **speed up** (1.25×–2×, natural pitch). Cuts don't re-encode, so an hour-long class saves in seconds.
 - **Compress** — one click to 1080p HEVC, share-anywhere MP4, 720p, 540p, or audio-only M4A, with estimated sizes.
-- **AI-friendly** — a `classrecorder` CLI, an MCP server and a URL scheme let Claude, ChatGPT, Codex or any script start recordings, stop them and edit them.
+- **Transcripts, on your Mac** — every class transcribed with Apple's on-device speech recognition (an hour in about two minutes), a timestamp on every line you can click to jump the video, search across everything you've recorded, subtitles (SRT/VTT). Optionally listens for a second language: Arabic quotations are written in Arabic script, not transliteration.
+- **Class notes by Apple Intelligence** — the model reads the whole class first, cleans up the transcript in several passes (every edit checked so nothing is dropped or invented), then writes notes: sections with timestamps, key points, definitions, diagrams, takeaways and review questions. Export as Markdown or a PDF. Nothing is uploaded.
+- **Easy sharing** — Share menu with AirDrop, Mail and Messages; "share a smaller copy" compresses on the fly; drag a recording out of the library; ⌘C to copy it.
+- **AI-friendly** — a `classrecorder` CLI and an MCP server (31 tools, plus transcripts and notes as resources and study prompts) let Claude, ChatGPT, Codex or any script record, search, transcribe, make notes and edit.
 - **Global shortcuts** — ⌥⇧⌘R start/stop, ⌥⇧⌘P pause, ⌥-click the menu bar icon.
 
 ## Get it
@@ -54,6 +57,9 @@ classrecorder status
 classrecorder stop
 classrecorder edit "~/Movies/ClassRecorder/Biology week 4 ….mov" --remove-silence --speed 1.5
 classrecorder export FILE --preset small720
+classrecorder transcribe FILE --also ar-SA        # on-device; Arabic quotations in Arabic script
+classrecorder notes FILE --make --pdf notes.pdf   # Apple Intelligence class notes
+classrecorder search --query "photosynthesis"
 ```
 
 MCP (Claude Code): `claude mcp add classrecorder -- /Applications/ClassRecorder.app/Contents/MacOS/ClassRecorder --cli mcp`
@@ -71,12 +77,15 @@ The full agent guide is [`skill/SKILL.md`](skill/SKILL.md) (also served at [/ski
 | Audio mixdown, compression presets | `ClassRecorder/Core/MediaTranscoder.swift` |
 | Editor: edit plans, silence detection, passthrough rendering | `ClassRecorder/Core/Editor.swift`, `UI/EditorView.swift` |
 | CLI, MCP server, URL automation | `ClassRecorder/App/CLI.swift`, `Core/Automation.swift` |
+| Transcription (SpeechAnalyzer, second-language pass, word fixes) | `ClassRecorder/Core/Transcriber.swift`, `Core/Transcript.swift` |
+| Class notes (multi-pass Apple Intelligence pipeline, Markdown/HTML/PDF) | `ClassRecorder/Core/NotesEngine.swift`, `Core/LectureNotes.swift`, `UI/NotesViews.swift` |
+| Sharing | `ClassRecorder/UI/Sharing.swift` |
 | Menu bar item, floating controls, camera bubble | `ClassRecorder/UI/StatusItemController.swift`, `UI/OverlayWindows.swift` |
 
 ## Testing
 
 ```sh
-xcodebuild -project ClassRecorder.xcodeproj -scheme ClassRecorder test     # 37 unit tests, no permissions needed
+xcodebuild -project ClassRecorder.xcodeproj -scheme ClassRecorder test     # unit tests; live speech/notes tests skip if unavailable
 scripts/selftest.sh /tmp/cr-selftest                                         # end-to-end inside the installed app
 ```
 

@@ -28,8 +28,26 @@ enum CLI {
                          [--output PATH] [--replace]
       classrecorder export FILE [--preset compatible1080|smallHEVC1080|small720|tiny540|audioOnly|mp4Copy] [--output PATH]
 
+    Transcripts and class notes (on this Mac; notes need Apple Intelligence):
+      classrecorder transcribe FILE [--language en-US] [--also ar-SA]
+                                          write FILE's transcript (--also: a second language, e.g. Arabic quotations)
+      classrecorder transcript FILE [--format text|timestamps|srt|vtt|markdown] [--json]
+      classrecorder notes FILE [--make] [--format markdown|html|json] [--pdf OUT.pdf] [--no-transcript] [--json]
+                                          class notes; --make writes them (transcribing first if needed)
+
+    Library:
+      classrecorder info FILE             details, transcript stats and notes outline
+      classrecorder search --query WORDS  find recordings by title or by what was said
+      classrecorder rename FILE --name NEW
+      classrecorder delete FILE --confirm moves it (and its transcript and notes) to the Trash
+      classrecorder languages | system
+      classrecorder fixes [--heard clios --meant qiyas] [--remove clios] [FILE]
+                                          words speech recognition mishears, fixed in every transcript
+      classrecorder settings [...]        (in the app) transcription and notes settings
+      classrecorder queue FILE [--what transcript|notes] | jobs | cancel FILE | show FILE [--tab notes]
+
     AI agents:
-      classrecorder mcp                   run as an MCP server over stdio
+      classrecorder mcp                   run as an MCP server over stdio (tools, resources, prompts)
       classrecorder install               put `classrecorder` on your PATH (~/.local/bin)
 
     Times are seconds or m:ss / h:mm:ss. Cuts without re-encoding finish in seconds.
@@ -42,7 +60,10 @@ enum CLI {
             let code = await run(command, args)
             exit(code)
         }
-        dispatchMain()
+        // A real AppKit main run loop (not dispatchMain) so WebKit can lay out PDFs.
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        RunLoop.main.run()
+        exit(0)
     }
 
     @MainActor
@@ -58,7 +79,13 @@ enum CLI {
             let (json, problem) = parse(command, args)
             if let problem { print(Automation.pretty(Automation.error(problem))); return 2 }
             let result = await perform(command, json)
-            print(Automation.pretty(result))
+            // Text formats print as plain text so they can be piped (`classrecorder notes x.mov > notes.md`).
+            if ["transcript", "notes"].contains(command), json["json"] == nil, (result["ok"] as? Bool) == true,
+               let content = result["content"] as? String {
+                print(content)
+            } else {
+                print(Automation.pretty(result))
+            }
             return (result["ok"] as? Bool) == false ? 1 : 0
         }
     }
@@ -156,6 +183,21 @@ enum CLI {
             case "--output", "-o": json["output"] = value()
             case "--replace": json["replace"] = true
             case "--preset": json["preset"] = value()
+            case "--language": json["language"] = value()
+            case "--also": json["also"] = value()
+            case "--format": json["format"] = value()
+            case "--make": json["make"] = true
+            case "--pdf": json["pdf"] = value()
+            case "--no-transcript": json["include_transcript"] = false
+            case "--json": json["json"] = true
+            case "--query", "-q": json["query"] = value()
+            case "--name": json["name"] = value()
+            case "--confirm": json["confirm"] = true
+            case "--tab": json["tab"] = value()
+            case "--what": json["what"] = value()
+            case "--heard": json["heard"] = value()
+            case "--meant": json["meant"] = value()
+            case "--remove": json["remove"] = value()
             default:
                 if a.hasPrefix("-") { return ([:], "Unknown option \(a). Run `classrecorder help`.") }
                 if command == "open" { json["section"] = a } else { json["path"] = a }
@@ -189,7 +231,11 @@ enum CLI {
 /// Minimal Model Context Protocol server (JSON-RPC 2.0 over stdio, one message per line).
 @MainActor
 final class MCPServer {
-    struct Tool { let name: String; let command: String; let description: String; let schema: Automation.JSON }
+    struct Tool {
+        let name: String, command: String, description: String, schema: Automation.JSON
+        /// Arguments this tool always passes (e.g. read-only access).
+        var fixed: Automation.JSON = [:]
+    }
 
     static func prop(_ type: String, _ description: String, enumValues: [String]? = nil) -> Automation.JSON {
         var p: Automation.JSON = ["type": type, "description": description]
@@ -247,6 +293,71 @@ final class MCPServer {
                              "preset": prop("string", "compatible1080 = H.264 MP4 for sharing, smallHEVC1080 = smaller, small720, tiny540, audioOnly = M4A, mp4Copy = lossless MP4",
                                             enumValues: ["compatible1080", "smallHEVC1080", "small720", "tiny540", "audioOnly", "mp4Copy"]),
                              "output": prop("string", "Where to save")], required: ["path"])),
+        Tool(name: "transcribe_recording", command: "transcribe",
+             description: "Transcribe a recording on this Mac (Apple speech recognition, nothing uploaded). Saves '<name>.transcript.txt' with a timestamp on every line. Optionally also listens for a second language such as Arabic quotations, written in Arabic script.",
+             schema: object(["path": prop("string", "Recording file path"),
+                             "language": prop("string", "Main language, BCP-47 such as en-US (default: app setting or the Mac's language)"),
+                             "also": prop("string", "Second language to pick up inside the lecture, e.g. ar-SA (default: app setting)")], required: ["path"])),
+        Tool(name: "get_transcript", command: "transcript",
+             description: "Read a recording's transcript. 'timestamps' gives [hh:mm:ss] lines; 'text' plain paragraphs; 'srt'/'vtt' subtitles.",
+             schema: object(["path": prop("string", "Recording file path"),
+                             "format": prop("string", "Output format", enumValues: ["timestamps", "text", "srt", "vtt", "markdown"])], required: ["path"])),
+        Tool(name: "make_class_notes", command: "notes",
+             description: "Get class notes for a recording, written on this Mac by Apple Intelligence: cleaned transcript, sections with timestamps, key points, definitions, diagrams, takeaways and review questions. Set make=true to (re)write them; this transcribes first if needed and can take a few minutes for a long class. Can also save a PDF.",
+             schema: object(["path": prop("string", "Recording file path"),
+                             "make": prop("boolean", "Write the notes now even if they exist"),
+                             "format": prop("string", "What to return", enumValues: ["markdown", "json", "html"]),
+                             "pdf": prop("string", "Also save the notes as a PDF at this path"),
+                             "include_transcript": prop("boolean", "Include the cleaned transcript at the end (default true)")], required: ["path"])),
+        Tool(name: "get_recording", command: "info",
+             description: "Everything about one recording: date, length, size, video/audio details, transcript stats and the notes outline with section timestamps.",
+             schema: object(["path": prop("string", "Recording file path")], required: ["path"])),
+        Tool(name: "search_recordings", command: "search",
+             description: "Find recordings by title or by what was said in class (searches every transcript). Returns matching lines with timestamps.",
+             schema: object(["query": prop("string", "Words to look for, e.g. 'Calvin cycle' or 'qiyas'"),
+                             "limit": prop("integer", "Maximum recordings to return (default 20)")], required: ["query"])),
+        Tool(name: "get_class_notes", command: "notes",
+             description: "Read existing class notes without regenerating (fast). Use make_class_notes to create them.",
+             schema: object(["path": prop("string", "Recording file path"),
+                             "format": prop("string", "What to return", enumValues: ["markdown", "json", "html"]),
+                             "include_transcript": prop("boolean", "Include the cleaned transcript (default true)")], required: ["path"]),
+             fixed: ["only_existing": true]),
+        Tool(name: "export_notes_pdf", command: "notes",
+             description: "Save a recording's class notes as a beautifully laid-out PDF (makes the notes first if needed).",
+             schema: object(["path": prop("string", "Recording file path"), "pdf": prop("string", "Where to save the PDF"),
+                             "include_transcript": prop("boolean", "Append the cleaned transcript (default true)")], required: ["path", "pdf"])),
+        Tool(name: "queue_in_app", command: "queue",
+             description: "Ask the running app to transcribe or make notes in the background and return immediately. Poll get_jobs for progress.",
+             schema: object(["path": prop("string", "Recording file path"),
+                             "what": prop("string", "transcript, or notes (transcribes first if needed)", enumValues: ["transcript", "notes"])], required: ["path"])),
+        Tool(name: "get_jobs", command: "jobs", description: "Background transcriptions and class notes in progress in the app, with progress.", schema: object([:])),
+        Tool(name: "cancel_job", command: "cancel", description: "Cancel a background transcription or notes job.",
+             schema: object(["path": prop("string", "Recording file path")], required: ["path"])),
+        Tool(name: "rename_recording", command: "rename", description: "Rename a recording; its transcript and notes are renamed with it.",
+             schema: object(["path": prop("string", "Recording file path"), "name": prop("string", "New name, without extension")], required: ["path", "name"])),
+        Tool(name: "delete_recording", command: "delete",
+             description: "Move a recording (and its transcript and notes) to the Trash. Requires confirm: true. Ask the user first.",
+             schema: object(["path": prop("string", "Recording file path"), "confirm": prop("boolean", "Must be true")], required: ["path", "confirm"])),
+        Tool(name: "get_settings", command: "settings", description: "Current transcription, notes and recording settings.", schema: object([:])),
+        Tool(name: "update_settings", command: "settings",
+             description: "Change settings: automatic transcripts/notes, transcript languages (e.g. second_language 'ar-SA' for Arabic quotations), countdown, default mode.",
+             schema: object(["auto_transcribe": prop("boolean", "Transcribe every new recording"),
+                             "auto_notes": prop("boolean", "Make class notes after every transcript"),
+                             "transcript_language": prop("string", "Main language, BCP-47 (empty = the Mac's language)"),
+                             "second_language": prop("string", "Also listen for this language, e.g. ar-SA (empty = off)"),
+                             "countdown": prop("integer", "Seconds of countdown before recording"),
+                             "default_mode": prop("string", "Default recording mode", enumValues: ["screen", "screen-camera", "camera", "audio"]),
+                             "notify_when_saved": prop("boolean", "Notification when a recording is saved"),
+                             "show_floating_controls": prop("boolean", "Floating pause/stop controls while recording")])),
+        Tool(name: "word_fixes", command: "fixes",
+             description: "Teach transcription how to spell words it mishears (e.g. heard 'clios' meant 'qiyas'). Fixes apply to every new transcript; give path to also fix an existing one. With no arguments, lists the fixes.",
+             schema: object(["heard": prop("string", "What speech recognition writes"), "meant": prop("string", "What it should be"),
+                             "remove": prop("string", "Remove the fix for this heard text"),
+                             "path": prop("string", "Also re-apply all fixes to this recording's transcript")])),
+        Tool(name: "list_languages", command: "languages", description: "Languages available for transcripts and second-language quotations, and whether class notes (Apple Intelligence) are available.", schema: object([:])),
+        Tool(name: "system_info", command: "system", description: "App version, macOS, recordings folder, free space, engines, and whether the app is running.", schema: object([:])),
+        Tool(name: "show_recording", command: "show", description: "Open a recording in the app's library, on the Details, Transcript or Notes tab.",
+             schema: object(["path": prop("string", "Recording file path"), "tab": prop("string", "Which tab", enumValues: ["details", "transcript", "notes"])], required: ["path"])),
         Tool(name: "open_app", command: "open", description: "Show the ClassRecorder window.",
              schema: object(["section": prop("string", "Which screen", enumValues: ["record", "library", "settings"])])),
     ]
@@ -282,9 +393,15 @@ final class MCPServer {
         switch method {
         case "initialize":
             let version = (params["protocolVersion"] as? String) ?? "2025-06-18"
-            return ok(["protocolVersion": version, "capabilities": ["tools": [:]],
+            return ok(["protocolVersion": version, "capabilities": ["tools": [:], "resources": [:], "prompts": [:]],
                        "serverInfo": ["name": "classrecorder", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"],
-                       "instructions": "Control ClassRecorder, a macOS screen/camera/audio recorder for classes. Start with get_status. After stop_recording, use edit_recording to trim or remove silences."])
+                       "instructions": """
+                       Control ClassRecorder, a macOS recorder for classes (screen, camera, audio) with on-device transcripts and class notes.
+                       Recording: start_recording, pause/resume, stop_recording, get_status. Library: list_recordings, search_recordings (searches what was said), get_recording.
+                       Study: transcribe_recording, get_transcript, make_class_notes (Apple Intelligence on this Mac; minutes for a long class), get_class_notes, export_notes_pdf.
+                       For long jobs prefer queue_in_app then get_jobs. Editing: analyze_silence, edit_recording, export_recording. Never delete without asking the user.
+                       Transcripts and notes are also readable as resources.
+                       """])
         case "ping":
             return ok([:])
         case "tools/list":
@@ -295,11 +412,85 @@ final class MCPServer {
             guard let tool = tools.first(where: { $0.name == name }) else {
                 return ["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unknown tool \(name)"]]
             }
-            let result = await CLI.perform(tool.command, args)
+            let result = await CLI.perform(tool.command, args.merging(tool.fixed) { _, f in f })
             let failed = (result["ok"] as? Bool) == false
             return ok(["content": [["type": "text", "text": Automation.pretty(result)]], "isError": failed])
+        case "resources/list":
+            return ok(["resources": await resources()])
+        case "resources/templates/list":
+            return ok(["resourceTemplates": [
+                ["uriTemplate": "classrecorder://transcript/{path}", "name": "Transcript", "mimeType": "text/plain", "description": "A recording's timestamped transcript (path percent-encoded)"],
+                ["uriTemplate": "classrecorder://notes/{path}", "name": "Class notes", "mimeType": "text/markdown", "description": "A recording's class notes in Markdown"],
+            ]])
+        case "resources/read":
+            guard let uri = params["uri"] as? String, let (kind, url) = Self.parse(uri) else {
+                return ["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unknown resource"]]
+            }
+            if kind == "transcript", let t = TranscriptFile.load(for: url) {
+                return ok(["contents": [["uri": uri, "mimeType": "text/plain", "text": TranscriptFile.serialize(t)]]])
+            }
+            if kind == "notes", let n = NotesFile.load(for: url) {
+                return ok(["contents": [["uri": uri, "mimeType": "text/markdown", "text": NotesRenderer.markdown(n)]]])
+            }
+            return ["jsonrpc": "2.0", "id": id, "error": ["code": -32002, "message": "Not found: \(uri)"]]
+        case "prompts/list":
+            return ok(["prompts": Self.prompts.map { ["name": $0.name, "description": $0.description,
+                                                     "arguments": [["name": "path", "description": "Recording file path", "required": $0.name != "revision_plan"]]] }])
+        case "prompts/get":
+            let name = params["name"] as? String ?? ""
+            let args = params["arguments"] as? [String: String] ?? [:]
+            guard let p = Self.prompts.first(where: { $0.name == name }) else {
+                return ["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unknown prompt \(name)"]]
+            }
+            var material = ""
+            if let path = args["path"] {
+                let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                material = NotesFile.load(for: url).map { NotesRenderer.markdown($0) }
+                    ?? TranscriptFile.load(for: url).map { TranscriptFile.serialize($0) }
+                    ?? "(No transcript yet: call transcribe_recording first.)"
+            } else {
+                let (items, _) = await RecordingLibrary.scan(folder: Automation.recordingsFolder(), cache: [:])
+                material = items.sorted { $0.createdAt > $1.createdAt }.prefix(20).map {
+                    "- \($0.title) — \(Fmt.listDate.string(from: $0.createdAt)), \(Fmt.duration($0.duration))\($0.hasNotes ? ", has notes" : "")"
+                }.joined(separator: "\n")
+            }
+            return ok(["description": p.description, "messages": [["role": "user", "content": ["type": "text", "text": p.text + "\n\n" + material]]]])
         default:
             return ["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found: \(method)"]]
         }
+    }
+
+    struct PromptDef { let name: String; let description: String; let text: String }
+
+    static let prompts: [PromptDef] = [
+        .init(name: "study_guide", description: "Turn a class into a study guide with flashcards",
+              text: "Using these class notes, make a study guide: a one-paragraph summary, the key ideas as a numbered list, and 10 flashcards (question / answer). Keep any Arabic text exactly as written and cite timestamps."),
+        .init(name: "quiz_me", description: "Quiz me on a class, one question at a time",
+              text: "Quiz me on this class. Ask one question at a time, wait for my answer, tell me if I'm right with a short explanation and the timestamp to rewatch, then continue. Start easy and get harder."),
+        .init(name: "summarize_class", description: "A short summary of a class with timestamps",
+              text: "Summarise this class in under 200 words for a student who missed it, with the 3–5 most important moments and their timestamps."),
+        .init(name: "revision_plan", description: "A revision plan across recent classes",
+              text: "Here are my recent class recordings. Suggest a one-week revision plan: what to review each day, in what order, and why. Use get_class_notes for any class you need details on."),
+    ]
+
+    private func resources() async -> [Automation.JSON] {
+        let (items, _) = await RecordingLibrary.scan(folder: Automation.recordingsFolder(), cache: [:])
+        var out: [Automation.JSON] = []
+        for r in items.sorted(by: { $0.createdAt > $1.createdAt }).prefix(200) {
+            let enc = r.url.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? r.url.path
+            if r.hasTranscript { out.append(["uri": "classrecorder://transcript\(enc)", "name": "\(r.title) — transcript", "mimeType": "text/plain"]) }
+            if r.hasNotes { out.append(["uri": "classrecorder://notes\(enc)", "name": "\(r.title) — class notes", "mimeType": "text/markdown"]) }
+        }
+        return out
+    }
+
+    static func parse(_ uri: String) -> (String, URL)? {
+        for kind in ["transcript", "notes"] {
+            let prefix = "classrecorder://\(kind)"
+            if uri.hasPrefix(prefix), let path = String(uri.dropFirst(prefix.count)).removingPercentEncoding, !path.isEmpty {
+                return (kind, URL(fileURLWithPath: path.hasPrefix("/") ? path : "/" + path))
+            }
+        }
+        return nil
     }
 }

@@ -151,10 +151,14 @@ final class EditorModel {
             var final = dest
             if replacing {
                 try FileManager.default.trashItem(at: recording.url, resultingItemURL: nil)
+                Sidecars.trash(for: recording.url)
                 try FileManager.default.moveItem(at: dest, to: recording.url)
                 final = recording.url
             }
             await app.library.refreshNow()
+            if app.settings.autoTranscribe, (app.library.recording(at: final)?.audioTracks ?? 0) > 0 {
+                app.transcripts.transcribe(final)
+            }
             app.selectedRecording = final
             savedMessage = "Saved “\(final.deletingPathExtension().lastPathComponent)” in \(String(format: "%.1f", Date().timeIntervalSince(started))) s"
         } catch {

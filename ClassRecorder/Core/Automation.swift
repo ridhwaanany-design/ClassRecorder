@@ -10,8 +10,10 @@ enum Automation {
     typealias JSON = [String: Any]
 
     static let bundleID = "com.ridhwaanany.classrecorder"
-    static let recordingCommands: Set<String> = ["start", "stop", "pause", "resume", "mute", "status", "devices", "permissions", "open"]
-    static let fileCommands: Set<String> = ["list", "edit", "export", "analyze"]
+    static let recordingCommands: Set<String> = ["start", "stop", "pause", "resume", "mute", "status", "devices", "permissions", "open",
+                                                 "settings", "jobs", "queue", "cancel", "show"]
+    static let fileCommands: Set<String> = ["list", "edit", "export", "analyze", "transcribe", "transcript", "notes",
+                                            "info", "search", "rename", "delete", "languages", "system", "fixes"]
 
     static var directory: URL {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -98,6 +100,8 @@ enum Automation {
         ]
         if let w = r.width, let h = r.height { j["width"] = w; j["height"] = h }
         if let c = r.videoCodec { j["codec"] = c }
+        j["transcript"] = r.hasTranscript ? TranscriptFile.url(for: r.url).path : nil
+        j["notes"] = r.hasNotes ? NotesFile.markdownURL(for: r.url).path : nil
         return j
     }
 
@@ -182,6 +186,7 @@ enum Automation {
                 var final = dest
                 if replace && args["output"] == nil {
                     try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                    Sidecars.trash(for: url)
                     try FileManager.default.moveItem(at: dest, to: url)
                     final = url
                 }
@@ -215,9 +220,160 @@ enum Automation {
             } catch {
                 return self.error(error.localizedDescription)
             }
+        case "transcribe":
+            guard let url = fileArg(args) else { return error("Give the recording's path.") }
+            let started = Date()
+            do {
+                let t = try await Transcriber.transcribe(url: url, language: (args["language"] as? String) ?? UserDefaults.standard.string(forKey: "transcriptLanguage") ?? "",
+                                                         secondLanguage: (args["also"] as? String) ?? UserDefaults.standard.string(forKey: "transcriptSecondLanguage") ?? "",
+                                                         title: url.deletingPathExtension().lastPathComponent) { _ in }
+                try TranscriptFile.save(t, for: url)
+                return ["ok": true, "transcript": TranscriptFile.url(for: url).path, "lines": t.segments.count, "words": t.wordCount,
+                        "quotations": t.segments.filter { TextScript.isRightToLeft($0.text) }.count, "language": t.language,
+                        "engine": Transcriber.engineName, "seconds": (Date().timeIntervalSince(started) * 10).rounded() / 10]
+            } catch { return self.error(error.localizedDescription) }
+
+        case "transcript":
+            guard let url = fileArg(args) else { return error("Give the recording's path.") }
+            guard let t = TranscriptFile.load(for: url) else { return error("No transcript yet. Run `classrecorder transcribe \"\(url.path)\"`.") }
+            let format = TranscriptFile.Format(rawValue: (args["format"] as? String) ?? "timestamps") ?? .timestamps
+            return ["ok": true, "path": TranscriptFile.url(for: url).path, "format": format.rawValue, "words": t.wordCount, "content": TranscriptFile.render(t, as: format)]
+
+        case "notes":
+            guard let url = fileArg(args) else { return error("Give the recording's path.") }
+            let started = Date()
+            var notes = (args["make"] as? Bool) == true ? nil : NotesFile.load(for: url)
+            if notes == nil, (args["only_existing"] as? Bool) == true {
+                return error("No class notes yet. Use make_class_notes (or queue_in_app) to create them.")
+            }
+            if notes == nil {
+                if let why = NotesEngine.unavailableReason { return error(why) }
+                do {
+                    var transcript = TranscriptFile.load(for: url)
+                    if transcript == nil {
+                        let t = try await Transcriber.transcribe(url: url, language: UserDefaults.standard.string(forKey: "transcriptLanguage") ?? "",
+                                                                 secondLanguage: UserDefaults.standard.string(forKey: "transcriptSecondLanguage") ?? "",
+                                                                 title: url.deletingPathExtension().lastPathComponent) { _ in }
+                        try TranscriptFile.save(t, for: url)
+                        transcript = t
+                    }
+                    let n = try await NotesEngine.make(media: url, transcript: transcript!, title: url.deletingPathExtension().lastPathComponent,
+                                                       arabicPhrases: UserDefaults.standard.string(forKey: "transcriptSecondLanguage")?.hasPrefix("ar") == true) { _ in }
+                    try NotesFile.save(n, for: url)
+                    notes = n
+                } catch { return self.error(error.localizedDescription) }
+            }
+            guard let n = notes else { return error("No notes.") }
+            let withTranscript = (args["include_transcript"] as? Bool) ?? true
+            var out: JSON = ["ok": true, "markdown_path": NotesFile.markdownURL(for: url).path, "title": n.title, "subject": n.subject,
+                             "sections": n.sections.count, "seconds": (Date().timeIntervalSince(started) * 10).rounded() / 10]
+            switch (args["format"] as? String) ?? "markdown" {
+            case "json":
+                let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601; enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+                out["content"] = (try? enc.encode(n)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            case "html": out["content"] = NotesRenderer.html(n, interactive: false, includeTranscript: withTranscript)
+            default: out["content"] = NotesRenderer.markdown(n, includeTranscript: withTranscript)
+            }
+            if let pdf = args["pdf"] as? String {
+                let dest = URL(fileURLWithPath: (pdf as NSString).expandingTildeInPath)
+                do { try await NotesPDF.write(n, to: dest, includeTranscript: withTranscript); out["pdf"] = dest.path }
+                catch { out["pdf_error"] = error.localizedDescription }
+            }
+            return out
+
+        case "info":
+            guard let url = fileArg(args), let rec = await scanOne(url) else { return error("Give the path of a recording that exists.") }
+            var j = describe(rec)
+            j["ok"] = true
+            if let t = TranscriptFile.load(for: url) {
+                j["transcript_words"] = t.wordCount; j["transcript_lines"] = t.segments.count; j["transcript_language"] = t.language
+                j["quotations"] = t.segments.filter { TextScript.isRightToLeft($0.text) }.count
+            }
+            if let n = NotesFile.load(for: url) {
+                j["notes_title"] = n.title; j["notes_subject"] = n.subject; j["notes_topic"] = n.topic; j["notes_overview"] = n.overview
+                j["notes_sections"] = n.sections.map { ["heading": $0.heading, "start": NotesRenderer.clock($0.start), "start_seconds": Int($0.start)] }
+            }
+            return j
+
+        case "search":
+            guard let q = (args["query"] as? String)?.trimmingCharacters(in: .whitespaces), !q.isEmpty else { return error("Give a query.") }
+            let folder = (args["folder"] as? String).map { URL(fileURLWithPath: $0) } ?? recordingsFolder()
+            let (items, _) = await RecordingLibrary.scan(folder: folder, cache: [:])
+            let limit = (args["limit"] as? Int) ?? 20
+            var results: [JSON] = []
+            for rec in items.sorted(by: { $0.createdAt > $1.createdAt }) {
+                var hits: [JSON] = []
+                if let t = TranscriptFile.load(for: rec.url) {
+                    for seg in t.segments where seg.text.localizedCaseInsensitiveContains(q) {
+                        hits.append(["time": NotesRenderer.clock(seg.start), "seconds": Int(seg.start), "text": seg.text])
+                        if hits.count >= 5 { break }
+                    }
+                }
+                let inTitle = rec.title.localizedCaseInsensitiveContains(q)
+                if inTitle || !hits.isEmpty {
+                    results.append(["path": rec.url.path, "title": rec.title, "title_match": inTitle, "matches": hits,
+                                    "created": ISO8601DateFormatter().string(from: rec.createdAt)])
+                }
+                if results.count >= limit { break }
+            }
+            return ["ok": true, "query": q, "count": results.count, "results": results]
+
+        case "rename":
+            guard let url = fileArg(args) else { return error("Give the recording's path.") }
+            guard let name = (args["name"] as? String).map(Fmt.sanitizeFilename), !name.isEmpty else { return error("Give a new name.") }
+            let dest = url.deletingLastPathComponent().appendingPathComponent(name).appendingPathExtension(url.pathExtension)
+            guard !FileManager.default.fileExists(atPath: dest.path) else { return error("A recording named “\(name)” already exists.") }
+            do {
+                try FileManager.default.moveItem(at: url, to: dest)
+                Sidecars.move(from: url, to: dest)
+                return ["ok": true, "path": dest.path]
+            } catch { return self.error(error.localizedDescription) }
+
+        case "delete":
+            guard let url = fileArg(args) else { return error("Give the recording's path.") }
+            guard (args["confirm"] as? Bool) == true else { return error("This moves the recording to the Trash. Repeat with confirm: true.") }
+            do {
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                Sidecars.trash(for: url)
+                return ["ok": true, "trashed": url.path, "note": "Restore it from the Trash in Finder if needed."]
+            } catch { return self.error(error.localizedDescription) }
+
+        case "fixes":
+            if let heard = args["heard"] as? String, let meant = args["meant"] as? String { WordFixes.set(heard, meant) }
+            if let r = args["remove"] as? String { WordFixes.remove(r) }
+            var j: JSON = ["ok": true, "fixes": WordFixes.all().map { ["heard": $0.heard, "meant": $0.meant] }]
+            if let url = fileArg(args) {
+                do { j["lines_changed"] = try WordFixes.rewrite(transcriptOf: url) } catch { return self.error(error.localizedDescription) }
+                j["note"] = "Applied to the transcript. Run make_class_notes again to refresh the notes."
+            }
+            return j
+
+        case "languages":
+            let main = await Transcriber.supportedLanguages().map { $0.identifier(.bcp47) }.sorted()
+            let second = await Transcriber.secondaryLanguages().map { $0.identifier(.bcp47) }.sorted()
+            var j: JSON = ["ok": true, "transcription": main, "second_language": second, "engine": Transcriber.engineName]
+            j["notes_available"] = NotesEngine.unavailableReason == nil
+            if let why = NotesEngine.unavailableReason { j["notes_unavailable_reason"] = why }
+            return j
+
+        case "system":
+            let folder = recordingsFolder()
+            var j: JSON = ["ok": true, "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0",
+                           "macos": ProcessInfo.processInfo.operatingSystemVersionString, "recordings_folder": folder.path,
+                           "transcription_engine": Transcriber.engineName, "notes_available": NotesEngine.unavailableReason == nil,
+                           "app_running": !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty]
+            if let free = DiskSpace.available(at: folder) { j["free_space"] = Fmt.bytes(free) }
+            if let why = NotesEngine.unavailableReason { j["notes_unavailable_reason"] = why }
+            return j
+
         default:
             return error("Unknown command \(cmd).")
         }
+    }
+
+    private static func scanOne(_ url: URL) async -> Recording? {
+        let (items, _) = await RecordingLibrary.scan(folder: url.deletingLastPathComponent(), cache: [:])
+        return items.first { $0.url.standardizedFileURL == url.standardizedFileURL }
     }
 
     private static func fileArg(_ args: JSON) -> URL? {
@@ -256,6 +412,8 @@ final class AutomationServer {
         if r.state.isCapturing { j["file_size_bytes"] = r.fileSize }
         if let d = r.outputDimensions { j["dimensions"] = d }
         if let s = r.lastSaved { j["last_saved"] = s.path }
+        let busy = app.transcripts.activeCount + app.notes.status.values.filter(\.isActive).count
+        if busy > 0 { j["background_jobs"] = busy }
         if let e = r.lastError { j["last_error"] = e }
         if let w = r.warning { j["warning"] = w }
         return j
@@ -378,6 +536,56 @@ final class AutomationServer {
         case "open":
             let section = AppSection(rawValue: (args["section"] as? String) ?? "record") ?? .record
             app.showMain(section)
+            return ["ok": true]
+        case "show":
+            guard let p = args["path"] as? String else { return Automation.error("Give the recording's path.") }
+            app.selectedRecording = URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
+            if let tab = (args["tab"] as? String)?.capitalized, ["Details", "Transcript", "Notes"].contains(tab) {
+                UserDefaults.standard.set(tab, forKey: "libraryDetailTab")
+            }
+            app.showMain(.library)
+            return ["ok": true]
+        case "settings":
+            let st = app.settings
+            if let v = args["auto_transcribe"] as? Bool { st.autoTranscribe = v }
+            if let v = args["auto_notes"] as? Bool { st.autoNotes = v }
+            if let v = args["transcript_language"] as? String { st.transcriptLanguage = v }
+            if let v = args["second_language"] as? String { st.transcriptSecondLanguage = v }
+            if let v = args["notify_when_saved"] as? Bool { st.notifyWhenSaved = v }
+            if let v = args["show_floating_controls"] as? Bool { st.showFloatingControls = v }
+            if let v = args["countdown"] as? Int { st.options.countdownSeconds = max(0, min(10, v)) }
+            if let v = args["default_mode"] as? String {
+                let map: [String: CaptureMode] = ["screen": .screen, "screen-camera": .screenAndCamera, "camera": .camera, "audio": .audioOnly]
+                if let m = map[v] { st.options.mode = m }
+            }
+            return ["ok": true, "auto_transcribe": st.autoTranscribe, "auto_notes": st.autoNotes,
+                    "transcript_language": st.transcriptLanguage.isEmpty ? "same as the Mac" : st.transcriptLanguage,
+                    "second_language": st.transcriptSecondLanguage.isEmpty ? "none" : st.transcriptSecondLanguage,
+                    "notify_when_saved": st.notifyWhenSaved, "show_floating_controls": st.showFloatingControls,
+                    "countdown": st.options.countdownSeconds, "default_mode": st.options.mode.rawValue,
+                    "recordings_folder": st.recordingsFolder.path]
+        case "jobs":
+            var jobs: [Automation.JSON] = []
+            for (url, s) in app.transcripts.status { jobs.append(["path": url.path, "kind": "transcript", "status": s.label, "active": s.isActive]) }
+            for (url, s) in app.notes.status { jobs.append(["path": url.path, "kind": "notes", "status": s.label, "active": s.isActive]) }
+            return ["ok": true, "jobs": jobs]
+        case "queue":
+            guard let p = args["path"] as? String else { return Automation.error("Give the recording's path.") }
+            let url = URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
+            guard FileManager.default.fileExists(atPath: url.path) else { return Automation.error("No file at \(p).") }
+            let what = (args["what"] as? String) ?? "notes"
+            if what == "transcript" || !TranscriptFile.exists(for: url) {
+                if what != "transcript" { app.pendingNotes.insert(url) }
+                app.transcripts.transcribe(url)
+            } else {
+                if let why = app.notes.unavailableReason { return Automation.error(why) }
+                app.notes.make(url)
+            }
+            return ["ok": true, "queued": what, "path": url.path, "hint": "Poll get_jobs; the result is saved next to the recording."]
+        case "cancel":
+            guard let p = args["path"] as? String else { return Automation.error("Give the recording's path.") }
+            let url = URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
+            app.transcripts.cancel(url); app.notes.cancel(url); app.pendingNotes.remove(url)
             return ["ok": true]
         default:
             if Automation.fileCommands.contains(cmd) {

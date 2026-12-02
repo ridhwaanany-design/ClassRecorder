@@ -115,6 +115,7 @@
     <a class="brand" href="#"><img src="icon.png" alt="">ClassRecorder</a>
     <a class="link" href="#features">Features</a>
     <a class="link" href="#editing">Editing</a>
+    <a class="link" href="#notes">Notes</a>
     <a class="link" href="#ai">AI</a>
     <a class="link" href="#get">Download</a>
     <a class="btn primary small" href="#get">Get ClassRecorder</a>
@@ -334,11 +335,43 @@
   </div>
 </section>
 
+<section id="notes">
+  <div class="wrap split">
+    <div class="editor" aria-hidden="true" style="padding:0;overflow:hidden">
+      <div style="padding:20px 22px 14px;border-bottom:1px solid var(--line)">
+        <div style="color:var(--indigo);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.07em">Islamic Studies · Usul al-Fiqh</div>
+        <div style="font:700 22px/1.2 ui-serif,'New York',Georgia,serif;margin:4px 0 8px">Qiyas: reasoning by analogy</div>
+        <div style="display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px"><i style="flex:3;background:#5e5ce6"></i><i style="flex:5;background:#0a84ff"></i><i style="flex:4;background:#30b0c7"></i><i style="flex:2;background:#34c759"></i></div>
+      </div>
+      <div style="padding:16px 22px;font-size:14px;display:grid;gap:10px">
+        <div style="display:flex;gap:8px;align-items:center"><span style="width:22px;height:22px;border-radius:50%;background:#0a84ff;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600">2</span><b style="font:600 17px ui-serif,Georgia,serif">When qiyas is not allowed</b><span style="margin-left:auto;font:500 12px ui-monospace,Menlo,monospace;color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent);padding:2px 7px;border-radius:6px">12:40</span></div>
+        <div style="color:var(--muted)">• Qiyas is only done by a qualified mujtahid.<br>• Where a clear text (nass) exists, it comes first.<br>• Our task is to map new cases onto rulings already derived.</div>
+        <div dir="rtl" style="font:20px/1.8 'Geeza Pro',serif;background:rgba(127,127,127,.08);border-right:4px solid #5e5ce6;border-radius:12px;padding:8px 14px">لا مساغ للاجتهاد في مورد النص</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="chip">Key takeaways</span><span class="chip">Definitions</span><span class="chip">Diagrams</span><span class="chip">Review questions</span><span class="chip on">Export PDF</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="eyebrow">Transcripts &amp; class notes</div>
+      <h2>Every word.<br>Then the notes.</h2>
+      <p class="lead" style="margin-bottom:28px">Each class is transcribed on your Mac, then Apple Intelligence turns it into organised notes you can study from. Nothing is uploaded.</p>
+      <ul class="checks">
+        <li>An hour of class transcribed in about two minutes, a timestamp on every line</li>
+        <li>Click any line or note to jump straight to that moment in the video</li>
+        <li>Arabic quotations written in Arabic script, never transliterated</li>
+        <li>Cleaned up in several passes, with every edit checked so nothing is dropped or invented</li>
+        <li>Sections, key points, definitions, diagrams and review questions</li>
+        <li>Export notes as Markdown or a beautiful PDF; search every class by what was said</li>
+      </ul>
+      <p style="color:var(--muted);font-size:14px;margin-top:16px">Class notes need macOS 26 with Apple Intelligence. Transcripts work on any supported Mac.</p>
+    </div>
+  </div>
+</section>
+
 <section id="ai" class="alt">
   <div class="wrap">
     <div class="eyebrow">AI-friendly</div>
     <h2>Let your AI run it.</h2>
-    <p class="lead">ClassRecorder has a command line and an MCP server, so Claude, ChatGPT, Codex or any assistant can install it, start and stop recordings, and edit them for you.</p>
+    <p class="lead">ClassRecorder has a command line and an extensive MCP server, so Claude, ChatGPT, Codex or any assistant can install it, record, search everything you've said in class, transcribe, write class notes, quiz you, and edit recordings for you.</p>
     <p style="font-weight:600;margin:0 0 10px">Paste this into Claude Code, Codex or any coding agent:</p>
     <div class="prompt"><span id="p1">Install ClassRecorder for me by following https://classrecorder-app.netlify.app/skill.md</span><button class="btn primary small" data-copy="p1">Copy</button></div>
     <div class="split" style="align-items:start;gap:22px">
@@ -348,15 +381,16 @@ classrecorder status
 classrecorder stop
 classrecorder edit "Biology week 4.mov" \
     --remove-silence --speed 1.5
-classrecorder export "Biology week 4.mov" \
-    --preset small720</pre><button class="btn secondary small" data-copy="p2">Copy</button></div>
+classrecorder notes "Biology week 4.mov" \
+    --make --pdf notes.pdf
+classrecorder search --query "Calvin cycle"</pre><button class="btn secondary small" data-copy="p2">Copy</button></div>
       <div class="copybox"><pre id="p3"><span class="c"># Claude Code: connect the MCP server</span>
 claude mcp add classrecorder -- \
   /Applications/ClassRecorder.app/Contents/MacOS/ClassRecorder \
   --cli mcp
 
-<span class="c"># tools: start_recording, stop_recording,</span>
-<span class="c"># get_status, edit_recording, export_recording …</span></pre><button class="btn secondary small" data-copy="p3">Copy</button></div>
+<span class="c"># 31 tools: start_recording, search_recordings,</span>
+<span class="c"># make_class_notes, export_notes_pdf, quiz_me …</span></pre><button class="btn secondary small" data-copy="p3">Copy</button></div>
     </div>
     <p style="color:var(--muted);font-size:15px;margin-top:22px">Automation needs a private key stored on your Mac, so web pages can't start a recording, and the red timer always shows. Agent guide: <a href="/skill.md">skill.md</a> · <a href="/llms.txt">llms.txt</a></p>
   </div>

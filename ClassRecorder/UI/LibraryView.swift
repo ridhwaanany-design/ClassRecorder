@@ -12,7 +12,9 @@ struct LibraryView: View {
     private var filtered: [Recording] {
         let q = search.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return app.library.recordings }
-        return app.library.recordings.filter { $0.title.localizedCaseInsensitiveContains(q) }
+        return app.library.recordings.filter {
+            $0.title.localizedCaseInsensitiveContains(q) || ($0.hasTranscript && app.transcripts.match(q, in: $0.url) != nil)
+        }
     }
 
     private var selected: Recording? {
@@ -29,13 +31,15 @@ struct LibraryView: View {
                 } else {
                     List(selection: $app.selectedRecording) {
                         ForEach(filtered) { rec in
-                            RecordingRow(recording: rec)
+                            RecordingRow(recording: rec, match: searchMatch(rec))
                                 .tag(rec.url)
                                 .contextMenu { contextMenu(rec) }
+                                .onDrag { NSItemProvider(contentsOf: rec.url) ?? NSItemProvider() }
                         }
                     }
                     .listStyle(.inset)
                     .onDeleteCommand { if let s = selected { trashing = s } }
+                    .onCopyCommand { selected.flatMap { NSItemProvider(contentsOf: $0.url) }.map { [$0] } ?? [] }
                 }
                 Divider()
                 LibraryFooter()
@@ -110,6 +114,12 @@ struct LibraryView: View {
         }
     }
 
+    private func searchMatch(_ rec: Recording) -> String? {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, !rec.title.localizedCaseInsensitiveContains(q), rec.hasTranscript else { return nil }
+        return app.transcripts.match(q, in: rec.url)
+    }
+
     @ViewBuilder
     private func contextMenu(_ rec: Recording) -> some View {
         Button("Open in QuickTime Player") { NSWorkspace.shared.open(rec.url) }
@@ -119,6 +129,19 @@ struct LibraryView: View {
         Button("Edit — Trim, Cut, Remove Silence, Speed…") { app.editing = rec }
         Button("Compress / Export…") { exporting = rec }
         Divider()
+        Button(rec.hasTranscript ? "Transcribe Again" : "Transcribe") { app.transcripts.transcribe(rec.url) }
+            .disabled(rec.audioTracks == 0)
+        Button(rec.hasNotes ? "Make Class Notes Again" : "Make Class Notes") {
+            if rec.hasTranscript { app.notes.make(rec.url) } else { app.pendingNotes.insert(rec.url); app.transcripts.transcribe(rec.url) }
+        }
+        .disabled(rec.audioTracks == 0 || app.notes.unavailableReason != nil)
+        Divider()
+        Button("Copy") { app.sharing.copyToPasteboard([rec.url]) }
+        if ShareCenter.canPerform(.sendViaAirDrop, [rec.url]) {
+            Button("AirDrop…") { app.sharing.perform(.sendViaAirDrop, [rec.url]) }
+        }
+        Button("Mail…") { app.sharing.perform(.composeEmail, [rec.url]) }
+        Divider()
         Button("Move to Trash", role: .destructive) { trashing = rec }
     }
 }
@@ -126,6 +149,7 @@ struct LibraryView: View {
 struct RecordingRow: View {
     @Environment(AppModel.self) private var app
     let recording: Recording
+    var match: String? = nil
     @State private var thumb: NSImage?
 
     var body: some View {
@@ -159,8 +183,22 @@ struct RecordingRow: View {
                     if let r = recording.resolutionLabel { Text("·"); Text(r) } else { Text("·"); Text("Audio") }
                 }
                 .font(.caption2).foregroundStyle(.secondary)
+                if let match {
+                    Text("“\(match)”").font(.caption2).italic().foregroundStyle(.secondary).lineLimit(2)
+                }
             }
             Spacer(minLength: 0)
+            VStack(spacing: 6) {
+                if let s = app.transcripts.status[recording.url], s.isActive {
+                    ProgressView().controlSize(.mini).help(s.label)
+                } else if let s = app.notes.status[recording.url], s.isActive {
+                    ProgressView().controlSize(.mini).help(s.label)
+                } else {
+                    if recording.hasNotes { Image(systemName: "sparkles").help("Has class notes") }
+                    else if recording.hasTranscript { Image(systemName: "text.quote").help("Has a transcript") }
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
         .task(id: recording.url) { thumb = await app.library.thumbnail(for: recording) }
@@ -200,15 +238,32 @@ struct EmptyLibraryView: View {
 }
 
 struct RecordingDetailView: View {
+    enum Tab: String, CaseIterable, Identifiable {
+        case details = "Details", transcript = "Transcript", notes = "Notes"
+        var id: String { rawValue }
+    }
+
     @Environment(AppModel.self) private var app
     let recording: Recording
     var onRename: () -> Void
     var onEdit: () -> Void
     var onExport: () -> Void
     var onTrash: () -> Void
+    @State private var player: PlayerModel
+    @AppStorage("libraryDetailTab") private var tab: Tab = .details
+
+    init(recording: Recording, onRename: @escaping () -> Void, onEdit: @escaping () -> Void,
+         onExport: @escaping () -> Void, onTrash: @escaping () -> Void) {
+        self.recording = recording
+        self.onRename = onRename
+        self.onEdit = onEdit
+        self.onExport = onExport
+        self.onTrash = onTrash
+        _player = State(initialValue: PlayerModel(url: recording.url))
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VSplitView {
             ZStack {
                 Color.black
                 if !recording.hasVideo {
@@ -217,42 +272,25 @@ struct RecordingDetailView: View {
                         Text("Audio recording").foregroundStyle(.white.opacity(0.6))
                     }
                 }
-                PlayerView(url: recording.url)
+                SharedPlayerView(player: player.player)
             }
-            .frame(minHeight: 260)
+            .frame(minHeight: 180, idealHeight: 260)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(recording.title).font(.title2.weight(.semibold)).textSelection(.enabled)
+                        Text(recording.title).font(.title2.weight(.semibold)).textSelection(.enabled).lineLimit(2)
                         Button(action: onRename) { Image(systemName: "pencil") }.buttonStyle(.borderless).help("Rename")
                         Spacer()
                     }
-                    Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
-                        info("Recorded", Fmt.listDate.string(from: recording.createdAt))
-                        info("Length", "\(Fmt.duration(recording.duration))  (\(Fmt.clock(recording.duration)))")
-                        info("File size", "\(Fmt.bytes(recording.size)) · \(recording.fileExtension)")
-                        if let res = recording.resolutionLabel { info("Resolution", res) }
-                        if let codec = recording.videoCodec {
-                            info("Video", [codec, recording.frameRate.map { String(format: "%.0f fps", $0) }].compactMap { $0 }.joined(separator: " · "))
-                        }
-                        info("Audio", recording.audioTracks == 0 ? "None" : (recording.audioTracks == 1 ? "1 track" : "\(recording.audioTracks) tracks (mic + system separately)"))
-                        if recording.bitrate > 0 { info("Bitrate", Fmt.bitrate(recording.bitrate)) }
-                        if recording.duration > 0 {
-                            info("Storage", "\(Fmt.bytes(Int64(Double(recording.size) / recording.duration * 3600))) per hour")
-                        }
-                    }
-                    .font(.callout)
-
                     HStack(spacing: 10) {
                         Button { onEdit() } label: { Label("Edit", systemImage: "scissors") }
                             .buttonStyle(.borderedProminent)
                             .help("Trim, cut, remove silences, speed up")
                         Button { onExport() } label: { Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left") }
                             .help("Make a smaller copy or convert to MP4 / audio")
+                        ShareMenu(recording: recording)
                         Spacer()
-                        ShareLink(item: recording.url) { Image(systemName: "square.and.arrow.up") }
-                            .help("Share")
                         Button { NSWorkspace.shared.activateFileViewerSelecting([recording.url]) } label: { Image(systemName: "folder") }
                             .help("Show in Finder")
                         Button { NSWorkspace.shared.open(recording.url) } label: { Image(systemName: "play.rectangle") }
@@ -262,9 +300,59 @@ struct RecordingDetailView: View {
                     }
                     .labelStyle(.titleAndIcon)
                     .fixedSize(horizontal: false, vertical: true)
+                    SharePreparingBar(recording: recording)
+                    Picker("", selection: $tab) {
+                        ForEach(Tab.allCases) { t in Text(label(t)).tag(t) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
-                .padding(20)
+                .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 10)
+                Divider()
+                switch tab {
+                case .details: details
+                case .transcript: TranscriptTab(recording: recording, player: player)
+                case .notes: NotesTab(recording: recording, player: player)
+                }
             }
+            .frame(minHeight: 320)
+        }
+        .onDisappear { player.stop() }
+    }
+
+    private func label(_ t: Tab) -> String {
+        switch t {
+        case .details: return "Details"
+        case .transcript:
+            if let s = app.transcripts.status[recording.url], s.isActive { return "Transcript …" }
+            return "Transcript"
+        case .notes:
+            if let s = app.notes.status[recording.url], s.isActive { return "Notes …" }
+            return "Notes"
+        }
+    }
+
+    private var details: some View {
+        ScrollView {
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
+                info("Recorded", Fmt.listDate.string(from: recording.createdAt))
+                info("Length", "\(Fmt.duration(recording.duration))  (\(Fmt.clock(recording.duration)))")
+                info("File size", "\(Fmt.bytes(recording.size)) · \(recording.fileExtension)")
+                if let res = recording.resolutionLabel { info("Resolution", res) }
+                if let codec = recording.videoCodec {
+                    info("Video", [codec, recording.frameRate.map { String(format: "%.0f fps", $0) }].compactMap { $0 }.joined(separator: " · "))
+                }
+                info("Audio", recording.audioTracks == 0 ? "None" : (recording.audioTracks == 1 ? "1 track" : "\(recording.audioTracks) tracks (mic + system separately)"))
+                if recording.bitrate > 0 { info("Bitrate", Fmt.bitrate(recording.bitrate)) }
+                if recording.duration > 0 {
+                    info("Storage", "\(Fmt.bytes(Int64(Double(recording.size) / recording.duration * 3600))) per hour")
+                }
+                info("Transcript", recording.hasTranscript ? "Yes" : "Not yet")
+                info("Class notes", recording.hasNotes ? "Yes" : "Not yet")
+            }
+            .font(.callout)
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

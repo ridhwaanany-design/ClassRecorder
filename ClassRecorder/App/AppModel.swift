@@ -14,6 +14,11 @@ final class AppModel {
     let devices = DeviceCatalog()
     let library: RecordingLibrary
     let recorder = RecorderController()
+    let transcripts = TranscriptionCenter()
+    let notes = NotesCenter()
+    let sharing = ShareCenter()
+    /// Recordings whose notes were asked for before they had a transcript.
+    var pendingNotes: Set<URL> = []
 
     var section: AppSection = .record
     var selectedRecording: URL?
@@ -31,6 +36,15 @@ final class AppModel {
         settings = SettingsStore(defaults: defaults, folderOverride: args.recordingsFolder)
         library = RecordingLibrary(folder: settings.recordingsFolder, cacheDirectory: args.cacheDirectory)
         recorder.app = self
+        let settings = settings
+        transcripts.language = { settings.transcriptLanguage }
+        transcripts.secondLanguage = { settings.transcriptSecondLanguage }
+        transcripts.onTranscribed = { [weak self] url in
+            guard let self else { return }
+            let wanted = self.pendingNotes.remove(url) != nil || self.settings.autoNotes
+            if wanted, self.notes.unavailableReason == nil { self.notes.make(url) }
+            self.library.refresh()
+        }
     }
 
     func showMain(_ section: AppSection? = nil) {
@@ -45,6 +59,7 @@ final class AppModel {
 
     func bootstrap() {
         library.refresh()
+        ShareCenter.cleanCache()
         Task {
             let found = await RecordingRecovery.recoverOrphans(in: settings.recordingsFolder, excluding: nil)
             if !found.isEmpty {
