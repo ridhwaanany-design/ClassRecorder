@@ -2,7 +2,7 @@
 
 > Free, open-source native macOS app for recording classes: screen, camera, microphone and system audio, with a live menu bar timer, a recordings library, fast editing (trim, cut, remove silences, speed up), compression presets, and full control from a CLI and an MCP server.
 
-- [Agent install & control guide (SKILL.md)](https://classrecorder.netlify.app/skill.md): step-by-step install from source and every CLI/MCP command.
+- [Agent install & control guide (SKILL.md)](https://classrecorder-app.netlify.app/skill.md): step-by-step install from source and every CLI/MCP command.
 - [Source code](https://github.com/ridhwaanany-design/ClassRecorder): MIT licensed Swift project.
 
 Quick start for agents: clone the repo, run `scripts/install.sh`, run `/Applications/ClassRecorder.app/Contents/MacOS/ClassRecorder --cli install`, ask the user to allow Screen Recording, Microphone and Camera, then use `classrecorder start | stop | status | list | edit | export`.

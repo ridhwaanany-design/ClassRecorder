@@ -7,7 +7,7 @@
 <meta name="description" content="A native macOS screen, camera and audio recorder built for classes. Live menu bar timer, recordings library, one-click silence removal and speed-up, and full AI control. Free and open source.">
 <meta property="og:title" content="ClassRecorder — Record your classes on a Mac">
 <meta property="og:description" content="Screen, camera and sound. A timer you can't miss. Edit out the silences in seconds. Free and open source, or get the ready-to-use app.">
-<meta property="og:image" content="https://classrecorder.netlify.app/icon.png">
+<meta property="og:image" content="https://classrecorder-app.netlify.app/icon.png">
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="alternate" type="text/markdown" href="/skill.md" title="Agent install guide">
@@ -56,12 +56,12 @@
   .rec-pill { background: var(--red); color: #fff; border-radius: 99px; padding: 2px 10px 2px 8px; font: 600 12px/18px ui-monospace, "SF Mono", Menlo, monospace; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 0 0 3px rgba(255,59,48,.18); }
   .rec-pill i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1.6s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .35; } }
-  .slide { position: absolute; left: 6%; top: 16%; width: 62%; height: 70%; background: #fff; border-radius: 12px; box-shadow: 0 20px 40px -20px rgba(0,0,0,.3); padding: 4% 5%; color: #1d1d1f; }
+  .slide { position: absolute; left: 6%; top: 20%; width: 62%; height: 68%; background: #fff; border-radius: 12px; box-shadow: 0 20px 40px -20px rgba(0,0,0,.3); padding: 4% 5%; color: #1d1d1f; }
   .slide h3 { margin: 0 0 6%; font-size: clamp(16px, 2.6vw, 30px); letter-spacing: -.02em; }
   .slide li { font-size: clamp(11px, 1.5vw, 17px); margin: 0 0 3.2%; color: #3a3a3c; }
   .slide .bar { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(90deg, #34c759, #30b0c7); border-radius: 12px 12px 0 0; }
   .bubble { position: absolute; right: 8%; bottom: 10%; width: 19%; aspect-ratio: 1; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 14px 30px -10px rgba(0,0,0,.45); background: radial-gradient(circle at 50% 38%, #f2c9a5 0 17%, transparent 18%), radial-gradient(ellipse at 50% 92%, #5e5ce6 0 38%, transparent 39%), linear-gradient(160deg, #cfd8e8, #9fb0cc); }
-  .hud { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 99px; background: rgba(255,255,255,.82); backdrop-filter: blur(16px); box-shadow: 0 10px 30px -10px rgba(0,0,0,.35), inset 0 0 0 1.5px rgba(255,59,48,.45); font: 600 15px ui-rounded, -apple-system, sans-serif; color: #1d1d1f; }
+  .hud { position: absolute; z-index: 3; left: 50%; top: 8%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 99px; background: rgba(255,255,255,.82); backdrop-filter: blur(16px); box-shadow: 0 10px 30px -10px rgba(0,0,0,.35), inset 0 0 0 1.5px rgba(255,59,48,.45); font: 600 15px ui-rounded, -apple-system, sans-serif; color: #1d1d1f; }
   @media (prefers-color-scheme: dark) { .hud { background: rgba(40,40,44,.85); color: #f5f5f7; } }
   .hud .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: blink 1.6s ease-in-out infinite; }
   .hud .meter { width: 46px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #34c759 60%, rgba(127,127,127,.25) 60%); }
@@ -228,7 +228,7 @@
     <h2>Let your AI run it.</h2>
     <p class="lead">ClassRecorder has a command line and an MCP server, so Claude, ChatGPT, Codex or any assistant can install it, start and stop recordings, and edit them for you.</p>
     <p style="font-weight:600;margin:0 0 10px">Paste this into Claude Code, Codex or any coding agent:</p>
-    <div class="prompt"><span id="p1">Install ClassRecorder for me by following https://classrecorder.netlify.app/skill.md</span><button class="btn primary small" data-copy="p1">Copy</button></div>
+    <div class="prompt"><span id="p1">Install ClassRecorder for me by following https://classrecorder-app.netlify.app/skill.md</span><button class="btn primary small" data-copy="p1">Copy</button></div>
     <div class="split" style="align-items:start;gap:22px">
       <div class="copybox"><pre id="p2"><span class="c"># then just ask, or run it yourself</span>
 classrecorder start --title "Biology week 4"

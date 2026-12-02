@@ -4,7 +4,7 @@
 <p align="center"><b>Record your classes on a Mac — screen, camera and sound — beautifully.</b><br>
 Native macOS app · menu bar timer you can't miss · built-in library and editor · AI-controllable</p>
 
-<p align="center"><a href="https://classrecorder.netlify.app">Website</a> · <a href="#install-from-source-free">Build from source (free)</a> · <a href="#ai-agents">AI agents</a></p>
+<p align="center"><a href="https://classrecorder-app.netlify.app">Website</a> · <a href="#install-from-source-free">Build from source (free)</a> · <a href="#ai-agents">AI agents</a></p>
 
 ---
 
@@ -25,7 +25,7 @@ Native macOS app · menu bar timer you can't miss · built-in library and editor
 
 | | |
 |---|---|
-| **Ready-to-use app** (supports development) | One download, signed and ready — see the [website](https://classrecorder.netlify.app). |
+| **Ready-to-use app** (supports development) | One download, signed and ready — see the [website](https://classrecorder-app.netlify.app). |
 | **Build from source** (free) | Below. Takes about two minutes with Xcode. |
 
 ### Install from source (free)
@@ -43,7 +43,7 @@ Builds are ad-hoc signed, so macOS may ask for permissions again after you rebui
 
 **Let an AI do it:** paste this into Claude Code, Codex or any coding agent —
 
-> Install ClassRecorder for me by following https://classrecorder.netlify.app/skill.md
+> Install ClassRecorder for me by following https://classrecorder-app.netlify.app/skill.md
 
 ## AI agents
 
@@ -58,7 +58,7 @@ classrecorder export FILE --preset small720
 
 MCP (Claude Code): `claude mcp add classrecorder -- /Applications/ClassRecorder.app/Contents/MacOS/ClassRecorder --cli mcp`
 
-The full agent guide is [`skill/SKILL.md`](skill/SKILL.md) (also served at [/skill.md](https://classrecorder.netlify.app/skill.md)). Automation URLs require a private token stored in `~/Library/Application Support/ClassRecorder/automation/token`, so web pages can't trigger recordings, and the red menu bar timer always shows.
+The full agent guide is [`skill/SKILL.md`](skill/SKILL.md) (also served at [/skill.md](https://classrecorder-app.netlify.app/skill.md)). Automation URLs require a private token stored in `~/Library/Application Support/ClassRecorder/automation/token`, so web pages can't trigger recordings, and the red menu bar timer always shows.
 
 ## How it's built
 
