@@ -374,6 +374,17 @@ enum NotesAssembly {
 
     struct Correction: Equatable { var heard: String; var meant: String }
 
+    /// "he doing" → "he is doing" keeps every heard word: that is grammar, not a misheard word,
+    /// and the clean-up pass handles grammar line by line.
+    static func onlyAddsWords(_ heard: String, _ meant: String) -> Bool {
+        var rest = words(meant)[...]
+        for w in words(heard) {
+            guard let i = rest.firstIndex(of: w) else { return false }
+            rest = rest[(i + 1)...]
+        }
+        return true
+    }
+
     /// "misheard => correct" items, kept only when plausible: the misheard text is in the
     /// transcript, isn't a tiny common word, sounds like the fix, and the fix isn't a no-op.
     static func candidateCorrections(_ items: [String], in source: String) -> [Correction] {
@@ -385,7 +396,7 @@ enum NotesAssembly {
             guard heard.count >= 3, !meant.isEmpty, heard.lowercased() != meant.lowercased(),
                   !stopwords.contains(heard.lowercased()), heard.split(separator: " ").count <= 4,
                   source.range(of: heard, options: [.caseInsensitive]) != nil,
-                  soundsAlike(heard, meant), !out.contains(where: { $0.heard.lowercased() == heard.lowercased() }) else { continue }
+                  soundsAlike(heard, meant), !onlyAddsWords(heard, meant), !out.contains(where: { $0.heard.lowercased() == heard.lowercased() }) else { continue }
             out.append(Correction(heard: heard, meant: meant))
         }
         return out

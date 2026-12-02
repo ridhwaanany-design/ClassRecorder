@@ -409,6 +409,9 @@ final class TitleTests: XCTestCase {
         let src = "the Kawai of the Majedla say this"
         let c = NotesAssembly.candidateCorrections(["Kawai => qawa'id", "Majedla => Majalla", "say => Quran"], in: src)
         XCTAssertEqual(c.map(\.meant), ["qawa'id", "Majalla"], "a fix must sound like what was heard")
+        XCTAssertTrue(NotesAssembly.candidateCorrections(["Much that he doing => Much that he is doing"], in: "Much that he doing it").isEmpty,
+                      "adding words is grammar, not a misheard word")
+        XCTAssertEqual(NotesAssembly.candidateCorrections(["Ahadid => Hadith"], in: "the Ahadid say").map(\.meant), ["Hadith"])
     }
 }
 
