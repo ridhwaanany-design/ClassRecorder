@@ -10,6 +10,7 @@
 <meta property="og:image" content="https://classrecorder-app.netlify.app/icon.png">
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="demo.css">
 <link rel="alternate" type="text/markdown" href="/skill.md" title="Agent install guide">
 <style>
   :root {
@@ -46,27 +47,9 @@
   .hero .ctas { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
   .hero .fine { font-size: 13px; color: var(--muted); margin-top: 14px; }
 
-  /* Hero illustration: a Mac screen mid-class */
-  .stage { margin: 56px auto 0; max-width: 980px; border-radius: 18px; overflow: hidden; box-shadow: 0 40px 80px -30px rgba(0,0,0,.35), 0 0 0 1px var(--line); background: linear-gradient(160deg, #e9eefc, #f6f0ff); position: relative; aspect-ratio: 16 / 9.4; text-align: left; }
-  @media (prefers-color-scheme: dark) { .stage { background: linear-gradient(160deg, #1a1d2e, #221a2e); } }
-  .menubar { height: 30px; background: rgba(255,255,255,.72); backdrop-filter: blur(10px); display: flex; align-items: center; gap: 16px; padding: 0 14px; font-size: 13px; color: #1d1d1f; }
-  @media (prefers-color-scheme: dark) { .menubar { background: rgba(30,30,32,.75); color: #f5f5f7; } }
-  .menubar .apple { font-weight: 600; }
-  .menubar .spacer { flex: 1; }
   .rec-pill { background: var(--red); color: #fff; border-radius: 99px; padding: 2px 10px 2px 8px; font: 600 12px/18px ui-monospace, "SF Mono", Menlo, monospace; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 0 0 3px rgba(255,59,48,.18); }
   .rec-pill i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1.6s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .35; } }
-  .slide { position: absolute; left: 6%; top: 20%; width: 62%; height: 68%; background: #fff; border-radius: 12px; box-shadow: 0 20px 40px -20px rgba(0,0,0,.3); padding: 4% 5%; color: #1d1d1f; }
-  .slide h3 { margin: 0 0 6%; font-size: clamp(16px, 2.6vw, 30px); letter-spacing: -.02em; }
-  .slide li { font-size: clamp(11px, 1.5vw, 17px); margin: 0 0 3.2%; color: #3a3a3c; }
-  .slide .bar { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(90deg, #34c759, #30b0c7); border-radius: 12px 12px 0 0; }
-  .bubble { position: absolute; right: 8%; bottom: 10%; width: 19%; aspect-ratio: 1; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 14px 30px -10px rgba(0,0,0,.45); background: radial-gradient(circle at 50% 38%, #f2c9a5 0 17%, transparent 18%), radial-gradient(ellipse at 50% 92%, #5e5ce6 0 38%, transparent 39%), linear-gradient(160deg, #cfd8e8, #9fb0cc); }
-  .hud { position: absolute; z-index: 3; left: 50%; top: 8%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 99px; background: rgba(255,255,255,.82); backdrop-filter: blur(16px); box-shadow: 0 10px 30px -10px rgba(0,0,0,.35), inset 0 0 0 1.5px rgba(255,59,48,.45); font: 600 15px ui-rounded, -apple-system, sans-serif; color: #1d1d1f; }
-  @media (prefers-color-scheme: dark) { .hud { background: rgba(40,40,44,.85); color: #f5f5f7; } }
-  .hud .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: blink 1.6s ease-in-out infinite; }
-  .hud .meter { width: 46px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #34c759 60%, rgba(127,127,127,.25) 60%); }
-  .hud b { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(127,127,127,.14); font-size: 11px; }
-  .hud b.stop { color: var(--red); }
 
   section { padding: 96px 0; }
   section.alt { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -149,11 +132,140 @@
     </div>
     <div class="fine">Native macOS app · macOS 15 or later · Apple silicon and Intel</div>
 
-    <div class="stage" role="img" aria-label="A Mac recording a class: a red timer in the menu bar, floating controls, a slide and a round camera bubble">
-      <div class="menubar"><span class="apple"></span><b>Keynote</b><span>File</span><span>Edit</span><span>View</span><span class="spacer"></span><span class="rec-pill"><i></i>48:12</span><span>Wi-Fi</span><span>Tue 9:41 AM</span></div>
-      <div class="hud"><span class="dot"></span>48:12<span class="meter"></span><b>🎙</b><b>❚❚</b><b class="stop">■</b></div>
-      <div class="slide"><div class="bar"></div><h3>Photosynthesis</h3><ul><li>Light reactions in the thylakoid</li><li>Calvin cycle fixes CO₂</li><li>ATP and NADPH carry energy</li><li>Why leaves are green</li></ul></div>
-      <div class="bubble" aria-hidden="true"></div>
+    <div class="demo" id="demo">
+      <div class="d-stage" id="dStage" data-rec="idle" data-win="show" data-view="record" data-mode="screen" data-editor="closed" data-menu="closed"
+           role="img" aria-label="Animated walkthrough of ClassRecorder: choosing Screen + Camera, starting a recording with a countdown, the red menu bar timer, pausing, the recordings library, and removing silences and speeding up a recording in the editor.">
+        <div class="d-viewport" id="dViewport" aria-hidden="true">
+          <div class="d-world" id="dWorld">
+            <div class="d-wall"></div>
+            <div class="d-menubar">
+              <span class="d-app" id="dApp">ClassRecorder</span><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span>
+              <span class="d-sp"></span>
+              <span class="d-status" id="dStatus"><i class="d-ring"></i><span class="d-pill"><i></i><b class="t">0:00</b></span></span>
+              <svg class="d-mi" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="#fff"/></svg>
+              <span>Tue 9:41 AM</span>
+            </div>
+
+            <div class="d-slides" id="dSlides" data-b="2">
+              <div class="tb"><i class="d-tl r"></i><i class="d-tl y"></i><i class="d-tl g"></i><span>Biology 101 · Week 4</span></div>
+              <div class="d-canvas">
+                <h3>Photosynthesis</h3><div class="by">How plants turn light into food</div>
+                <ul><li>Light reactions in the thylakoid</li><li>The Calvin cycle fixes CO₂</li><li>ATP and NADPH carry the energy</li><li>Why leaves are green</li></ul>
+                <div class="d-sun"></div><div class="d-leaf"></div><div class="d-eq">CO₂ + H₂O → sugar + O₂</div>
+              </div>
+            </div>
+            <div class="d-bubble"></div>
+
+            <div class="d-hud" id="dHud">
+              <i class="dot"></i><span class="t">0:00</span><em>Paused</em><span class="meter"><i></i></span>
+              <span class="d-hb"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></span>
+              <span class="d-hb" id="dPause"><svg class="pa" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="pl" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg></span>
+              <span class="d-hb stop" id="dStop"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/></svg></span>
+            </div>
+
+            <div class="d-win">
+              <div class="d-lights"><i class="d-tl r"></i><i class="d-tl y"></i><i class="d-tl g"></i></div>
+              <div class="d-side">
+                <div class="d-si rec"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Record</div>
+                <div class="d-si lib"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9h17M8 5v4M16 5v4"/></svg>Recordings<small id="dCount">4</small></div>
+                <div class="d-si"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Settings</div>
+              </div>
+              <div class="d-main">
+                <div class="d-view rec">
+                  <div class="d-title">ClassRecorder</div>
+                  <div class="d-rv">
+                    <div class="d-modes" id="dModes">
+                      <div class="d-mode" data-m="screen"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><b>Screen</b><small>Online classes, slides, Zoom</small></div>
+                      <div class="d-mode" data-m="screencam"><span class="ic"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="15" height="11" rx="2"/><circle cx="17.5" cy="16.5" r="4"/></svg></span><b>Screen + Camera</b><small>Your face in a bubble</small></div>
+                      <div class="d-mode" data-m="camera"><span class="ic"><svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3v9l-6-3z"/></svg></span><b>Camera</b><small>In-person, webcam or iPhone</small></div>
+                      <div class="d-mode" data-m="audio"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span><b>Audio Only</b><small>Just the lecture audio</small></div>
+                    </div>
+                    <div class="d-name" id="dName"><span class="ph">Name this recording (optional) — e.g. Biology, Week 4</span><span class="v"></span><i class="caret"></i></div>
+                    <div class="d-cols">
+                      <div class="d-card"><h4>Audio</h4>
+                        <div class="d-row2"><span><i class="d-chk"></i>Microphone</span><span class="d-pop">MacBook Pro Microphone</span></div>
+                        <div class="d-lvl"><i></i></div>
+                        <div class="d-row2"><span><i class="d-chk"></i>System audio</span><span>Zoom, browser, videos</span></div>
+                        <div class="d-lvl b"><i></i></div>
+                      </div>
+                      <div class="d-card"><h4>Video Quality</h4>
+                        <div class="d-row2"><span>Resolution</span><span class="d-pop">Native (sharpest)</span></div>
+                        <div class="d-row2"><span>Frame rate</span><span class="d-pop">30 fps</span></div>
+                        <div class="d-row2"><span>Quality</span><span class="d-seg"><span>High</span><span class="on">Standard</span><span>Compact</span></span></div>
+                        <div class="d-row2"><span style="color:#8e8e93;font-size:14px">3456×2234 · about 1.2 GB per hour</span><span></span></div>
+                      </div>
+                    </div>
+                    <div class="d-card d-opts-card" style="margin-top:16px"><h4>Options</h4>
+                      <div class="d-opts">
+                        <div class="d-row2"><span>Countdown</span><span class="d-pop">3 seconds</span></div>
+                        <div class="d-row2"><span>Stop automatically</span><span class="d-pop">After 2 hours</span></div>
+                        <div class="d-row2"><span><i class="d-chk"></i>Floating controls</span><span></span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="d-bottom"><div><b id="dSummary">Screen · Mic · System audio</b><small>Saves to ~/Movies/ClassRecorder</small></div><kbd>⌥⇧⌘R</kbd><span class="d-start" id="dStart"><i></i>Start Recording</span></div>
+                </div>
+
+                <div class="d-view lib">
+                  <div class="d-title" style="font-size:22px;top:14px">Recordings</div>
+                  <div class="d-search">⌕&nbsp; Search recordings</div>
+                  <div class="d-list" id="dList"></div>
+                  <div class="d-detail" id="dDetail">
+                    <div class="d-prev"><div class="d-th" id="dDetThumb"></div></div>
+                    <div class="d-dt"><h4 id="dDetTitle"></h4><div class="d-meta" id="dDetMeta"></div></div>
+                    <div class="d-acts">
+                      <span class="d-btn" id="dEditBtn"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.5L20 18M8.5 16.5L20 6"/></svg>Edit</span>
+                      <span class="d-btn"><svg viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>Compress</span>
+                      <span class="gap"></span>
+                      <span class="d-btn icon"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7"/></svg></span>
+                      <span class="d-btn icon"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+                      <span class="d-btn icon"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></span>
+                    </div>
+                  </div>
+                  <div class="d-libfoot"><span id="dLibFoot">4 recordings · 3h 30m · 1.8 GB</span><span>501 GB free</span></div>
+                </div>
+              </div>
+
+              <div class="d-dim"></div>
+              <div class="d-sheet" id="dSheet">
+                <div class="d-toast" id="dToast"><i></i>Saved “Biology — Week 4 (edited)”</div>
+                <div class="d-prev"><div class="d-th"><div class="d-mini"><h5>Photosynthesis</h5><i></i><i></i><i></i><s></s></div></div></div>
+                <div class="d-trans">
+                  <span class="d-btn icon"><svg viewBox="0 0 24 24" style="fill:#fff;stroke:none"><path d="M7 4.5v15l13-7.5z"/></svg></span>
+                  <span id="dPos">00:00 / 48:12</span>
+                  <span class="d-speed"><span class="d-btn" id="dSpeedBtn">1× speed ⌄</span>
+                    <div class="d-menu"><div class="cur" id="dSp1">1× speed</div><div>1.25× speed</div><div id="dSp15">1.5× speed</div><div>2× speed</div></div></span>
+                  <span class="hint">Drag on the waveform to select a part</span>
+                </div>
+                <div class="d-wave" id="dWave"><i class="d-head" id="dHead"></i></div>
+                <div class="d-tools" id="dTools">
+                  <span class="d-btn">⇥ Start</span><span class="d-btn">⇤ End</span><span class="sep"></span>
+                  <span class="d-btn dim">✂ Cut</span><span class="d-btn dim">Clip</span><span class="sep"></span>
+                  <span class="d-btn" id="dSilence"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>Remove Silences</span>
+                </div>
+                <div class="d-foot" id="dFoot">
+                  <div><b id="dDur">48:12 → 48:12</b><small id="dDurNote">No changes yet</small></div>
+                  <span class="gap"></span>
+                  <span class="d-btn">Cancel</span><span class="d-btn" style="color:#8e8e93">Replace Original…</span><span class="d-btn save" id="dSave">Save as New</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="d-count" id="dCountdown"><span>3</span></div>
+            <div class="d-cursor" id="dCursor"><svg viewBox="0 0 28 28"><path d="M7 4 L7 23.5 L11.8 19 L15.2 26.4 L18.6 24.9 L15.3 17.7 L21.8 17.4 Z" fill="#111" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg></div>
+          </div>
+        </div>
+        <div class="d-cap out" id="dCap" aria-hidden="true"></div>
+        <div class="d-big" aria-hidden="true"></div>
+        <div class="d-fade" id="dFade"></div>
+      </div>
+      <div class="d-controls" role="group" aria-label="Demo controls">
+        <button class="d-ctl play" id="dPlay" aria-label="Pause demo"><svg class="p1" viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg><svg class="p2" viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></svg></button>
+        <button class="d-ctl" data-ch="0"><i class="fill"></i><span>Record</span></button>
+        <button class="d-ctl" data-ch="1"><i class="fill"></i><span>Pause</span></button>
+        <button class="d-ctl" data-ch="2"><i class="fill"></i><span>Library</span></button>
+        <button class="d-ctl" data-ch="3"><i class="fill"></i><span>Edit</span></button>
+      </div>
     </div>
   </div>
 </header>
@@ -353,5 +465,6 @@ cd ClassRecorder && scripts/install.sh</pre>
     ok.forEach(n => { const img = new Image(); img.src = `screens/${n}.png`; img.alt = `ClassRecorder ${n} screen`; img.loading = "lazy"; box.appendChild(img); });
   });
 </script>
+<script src="demo.js" defer></script>
 </body>
 </html>
