@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClassRecorder — Record your classes on a Mac</title>
+<meta name="description" content="A native macOS screen, camera and audio recorder built for classes. Live menu bar timer, recordings library, one-click silence removal and speed-up, and full AI control. Free and open source.">
+<meta property="og:title" content="ClassRecorder — Record your classes on a Mac">
+<meta property="og:description" content="Screen, camera and sound. A timer you can't miss. Edit out the silences in seconds. Free and open source, or get the ready-to-use app.">
+<meta property="og:image" content="https://classrecorder.netlify.app/icon.png">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="alternate" type="text/markdown" href="/skill.md" title="Agent install guide">
+<style>
+  :root {
+    --bg: #fbfbfd; --ink: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.08);
+    --card: #ffffff; --blue: #0071e3; --blue-hover: #0077ed; --red: #ff3b30; --indigo: #5e5ce6;
+    --radius: 22px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --ink: #f5f5f7; --muted: #a1a1a6; --line: rgba(255,255,255,.12); --card: #1c1c1e; --blue: #2997ff; --blue-hover: #47a6ff; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  nav { position: sticky; top: 0; z-index: 10; backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); background: color-mix(in srgb, var(--bg) 78%, transparent); border-bottom: 1px solid var(--line); }
+  nav .wrap { display: flex; align-items: center; gap: 28px; height: 52px; font-size: 14px; }
+  nav .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); margin-right: auto; }
+  nav .brand img { width: 24px; height: 24px; }
+  nav a.link { color: var(--ink); opacity: .8; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 980px; padding: 12px 22px; font-size: 17px; font-weight: 500; border: 0; cursor: pointer; transition: background .2s, transform .1s; }
+  .btn:active { transform: scale(.98); }
+  .btn.primary { background: var(--blue); color: #fff; }
+  .btn.primary:hover { background: var(--blue-hover); text-decoration: none; }
+  .btn.secondary { background: transparent; color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue); }
+  .btn.secondary:hover { background: color-mix(in srgb, var(--blue) 8%, transparent); text-decoration: none; }
+  .btn.small { padding: 7px 15px; font-size: 14px; }
+
+  header.hero { text-align: center; padding: 84px 0 40px; }
+  .hero .appicon { width: 120px; height: 120px; filter: drop-shadow(0 18px 30px rgba(60,80,200,.28)); }
+  .hero h1 { font-size: clamp(44px, 7vw, 80px); line-height: 1.04; letter-spacing: -.035em; margin: 22px 0 14px; font-weight: 700; }
+  .hero p.sub { font-size: clamp(20px, 2.4vw, 26px); color: var(--muted); max-width: 720px; margin: 0 auto 30px; letter-spacing: -.01em; }
+  .hero .ctas { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .hero .fine { font-size: 13px; color: var(--muted); margin-top: 14px; }
+
+  /* Hero illustration: a Mac screen mid-class */
+  .stage { margin: 56px auto 0; max-width: 980px; border-radius: 18px; overflow: hidden; box-shadow: 0 40px 80px -30px rgba(0,0,0,.35), 0 0 0 1px var(--line); background: linear-gradient(160deg, #e9eefc, #f6f0ff); position: relative; aspect-ratio: 16 / 9.4; text-align: left; }
+  @media (prefers-color-scheme: dark) { .stage { background: linear-gradient(160deg, #1a1d2e, #221a2e); } }
+  .menubar { height: 30px; background: rgba(255,255,255,.72); backdrop-filter: blur(10px); display: flex; align-items: center; gap: 16px; padding: 0 14px; font-size: 13px; color: #1d1d1f; }
+  @media (prefers-color-scheme: dark) { .menubar { background: rgba(30,30,32,.75); color: #f5f5f7; } }
+  .menubar .apple { font-weight: 600; }
+  .menubar .spacer { flex: 1; }
+  .rec-pill { background: var(--red); color: #fff; border-radius: 99px; padding: 2px 10px 2px 8px; font: 600 12px/18px ui-monospace, "SF Mono", Menlo, monospace; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 0 0 3px rgba(255,59,48,.18); }
+  .rec-pill i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .slide { position: absolute; left: 6%; top: 16%; width: 62%; height: 70%; background: #fff; border-radius: 12px; box-shadow: 0 20px 40px -20px rgba(0,0,0,.3); padding: 4% 5%; color: #1d1d1f; }
+  .slide h3 { margin: 0 0 6%; font-size: clamp(16px, 2.6vw, 30px); letter-spacing: -.02em; }
+  .slide li { font-size: clamp(11px, 1.5vw, 17px); margin: 0 0 3.2%; color: #3a3a3c; }
+  .slide .bar { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(90deg, #34c759, #30b0c7); border-radius: 12px 12px 0 0; }
+  .bubble { position: absolute; right: 8%; bottom: 10%; width: 19%; aspect-ratio: 1; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 14px 30px -10px rgba(0,0,0,.45); background: radial-gradient(circle at 50% 38%, #f2c9a5 0 17%, transparent 18%), radial-gradient(ellipse at 50% 92%, #5e5ce6 0 38%, transparent 39%), linear-gradient(160deg, #cfd8e8, #9fb0cc); }
+  .hud { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 99px; background: rgba(255,255,255,.82); backdrop-filter: blur(16px); box-shadow: 0 10px 30px -10px rgba(0,0,0,.35), inset 0 0 0 1.5px rgba(255,59,48,.45); font: 600 15px ui-rounded, -apple-system, sans-serif; color: #1d1d1f; }
+  @media (prefers-color-scheme: dark) { .hud { background: rgba(40,40,44,.85); color: #f5f5f7; } }
+  .hud .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: blink 1.6s ease-in-out infinite; }
+  .hud .meter { width: 46px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #34c759 60%, rgba(127,127,127,.25) 60%); }
+  .hud b { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(127,127,127,.14); font-size: 11px; }
+  .hud b.stop { color: var(--red); }
+
+  section { padding: 96px 0; }
+  section.alt { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .eyebrow { color: var(--indigo); font-weight: 600; font-size: 17px; margin-bottom: 8px; }
+  h2 { font-size: clamp(34px, 5vw, 56px); line-height: 1.07; letter-spacing: -.03em; margin: 0 0 18px; font-weight: 700; }
+  .lead { font-size: 21px; color: var(--muted); max-width: 720px; margin: 0 0 48px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 28px; box-shadow: 0 0 0 1px var(--line); }
+  section.alt .card { background: var(--bg); }
+  .card .ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 16px; color: #fff; font-size: 22px; }
+  .card h3 { margin: 0 0 6px; font-size: 21px; letter-spacing: -.01em; }
+  .card p { margin: 0; color: var(--muted); font-size: 16px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+  @media (max-width: 820px) { .split { grid-template-columns: 1fr; } nav a.link { display: none; } }
+  ul.checks { list-style: none; padding: 0; margin: 0; }
+  ul.checks li { padding: 9px 0 9px 30px; position: relative; border-bottom: 1px solid var(--line); }
+  ul.checks li::before { content: ""; position: absolute; left: 2px; top: 15px; width: 14px; height: 8px; border-left: 2.5px solid #34c759; border-bottom: 2.5px solid #34c759; transform: rotate(-45deg); }
+
+  /* Editor illustration */
+  .editor { background: var(--card); border-radius: 18px; box-shadow: 0 0 0 1px var(--line), 0 30px 60px -30px rgba(0,0,0,.3); padding: 22px; }
+  .wave { display: flex; align-items: center; gap: 2px; height: 90px; padding: 0 4px; border-radius: 10px; background: rgba(127,127,127,.08); position: relative; overflow: hidden; }
+  .wave span { flex: 1; border-radius: 1px; background: var(--blue); opacity: .85; }
+  .wave span.gone { background: #ff9f0a; opacity: .55; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 14px; }
+  .chip { font-size: 13px; padding: 6px 12px; border-radius: 8px; background: rgba(127,127,127,.12); }
+  .chip.on { background: var(--blue); color: #fff; }
+  .result { display: flex; justify-content: space-between; align-items: baseline; font-variant-numeric: tabular-nums; }
+  .result b { font-size: 22px; }
+  .result small { color: var(--muted); }
+
+  pre, code { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  pre { margin: 0; background: #1d1d1f; color: #f5f5f7; border-radius: 14px; padding: 18px 20px; font-size: 14px; line-height: 1.6; overflow-x: auto; }
+  @media (prefers-color-scheme: dark) { pre { background: #111113; box-shadow: 0 0 0 1px var(--line); } }
+  pre .c { color: #8e8e93; }
+  .copybox { position: relative; }
+  .copybox button { position: absolute; top: 10px; right: 10px; }
+  .prompt { font-size: 19px; background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 16px; padding: 22px 120px 22px 24px; position: relative; margin-bottom: 18px; }
+  .prompt button { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); }
+
+  .pricing { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  @media (max-width: 820px) { .pricing { grid-template-columns: 1fr; } }
+  .plan { border-radius: 26px; padding: 36px; background: var(--card); box-shadow: 0 0 0 1px var(--line); display: flex; flex-direction: column; }
+  .plan.featured { box-shadow: 0 0 0 2px var(--blue), 0 30px 60px -30px rgba(0,113,227,.45); }
+  .plan .tag { font-size: 13px; font-weight: 600; color: var(--blue); text-transform: uppercase; letter-spacing: .06em; }
+  .plan h3 { font-size: 30px; margin: 8px 0 4px; letter-spacing: -.02em; }
+  .plan .price { font-size: 44px; font-weight: 700; letter-spacing: -.03em; margin: 8px 0 2px; }
+  .plan .price small { font-size: 17px; font-weight: 500; color: var(--muted); }
+  .plan ul { margin: 18px 0 26px; flex: 1; }
+  .faq details { border-bottom: 1px solid var(--line); padding: 18px 0; }
+  .faq summary { cursor: pointer; font-weight: 600; font-size: 19px; list-style: none; }
+  .faq summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; }
+  .faq details[open] summary::after { content: "–"; }
+  .faq p { color: var(--muted); margin: 10px 0 0; }
+  footer { padding: 40px 0 60px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+  footer .wrap { display: flex; gap: 20px; flex-wrap: wrap; justify-content: space-between; }
+  .shots { display: grid; grid-template-columns: 1fr; gap: 26px; }
+  .shots img { width: 100%; border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 30px 60px -30px rgba(0,0,0,.35); }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="icon.png" alt="">ClassRecorder</a>
+    <a class="link" href="#features">Features</a>
+    <a class="link" href="#editing">Editing</a>
+    <a class="link" href="#ai">AI</a>
+    <a class="link" href="#get">Download</a>
+    <a class="btn primary small" href="#get">Get ClassRecorder</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <img class="appicon" src="icon.png" alt="ClassRecorder app icon">
+    <h1>Record every class.<br>Miss nothing.</h1>
+    <p class="sub">Your screen, your camera and every word, recorded in high definition on your Mac. A timer you can't miss, a library of everything you've recorded, and the silences edited out in seconds.</p>
+    <div class="ctas">
+      <a class="btn primary" href="#get">Get the app</a>
+      <a class="btn secondary" href="https://github.com/ridhwaanany-design/ClassRecorder">Free on GitHub</a>
+    </div>
+    <div class="fine">Native macOS app · macOS 15 or later · Apple silicon and Intel</div>
+
+    <div class="stage" role="img" aria-label="A Mac recording a class: a red timer in the menu bar, floating controls, a slide and a round camera bubble">
+      <div class="menubar"><span class="apple"></span><b>Keynote</b><span>File</span><span>Edit</span><span>View</span><span class="spacer"></span><span class="rec-pill"><i></i>48:12</span><span>Wi-Fi</span><span>Tue 9:41 AM</span></div>
+      <div class="hud"><span class="dot"></span>48:12<span class="meter"></span><b>🎙</b><b>❚❚</b><b class="stop">■</b></div>
+      <div class="slide"><div class="bar"></div><h3>Photosynthesis</h3><ul><li>Light reactions in the thylakoid</li><li>Calvin cycle fixes CO₂</li><li>ATP and NADPH carry energy</li><li>Why leaves are green</li></ul></div>
+      <div class="bubble" aria-hidden="true"></div>
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <div class="eyebrow">Made for classes</div>
+    <h2>Everything you need.<br>Nothing in the way.</h2>
+    <p class="lead">Pick what to record, press one button, and get back to learning. ClassRecorder takes care of the rest, and makes sure the recording is actually there when class ends.</p>
+    <div class="grid">
+      <div class="card"><div class="ic" style="background:#0071e3">▢</div><h3>Screen</h3><p>Online classes, slides, Zoom or Teams. A whole display or a single window, up to native Retina sharpness.</p></div>
+      <div class="card"><div class="ic" style="background:#5e5ce6">◉</div><h3>Screen + Camera</h3><p>Your face in a round, draggable bubble, recorded right into the video.</p></div>
+      <div class="card"><div class="ic" style="background:#34c759">●</div><h3>Camera</h3><p>In-person lectures with your webcam, or your iPhone as a Continuity Camera.</p></div>
+      <div class="card"><div class="ic" style="background:#ff9f0a">♪</div><h3>Audio only</h3><p>Just the lecture, as a small M4A to listen to on the go.</p></div>
+      <div class="card"><div class="ic" style="background:#ff3b30">⏺</div><h3>Obvious when it's on</h3><p>A red timer in the menu bar, a floating Pause / Stop / Mute pill, and a 3-2-1 countdown.</p></div>
+      <div class="card"><div class="ic" style="background:#30b0c7">🎚</div><h3>Every word, clearly</h3><p>Microphone and system audio together, live level meters, and a warning if your mic goes quiet.</p></div>
+      <div class="card"><div class="ic" style="background:#8e8e93">⛑</div><h3>Built not to lose a class</h3><p>Crash-safe files that recover automatically, capture that reconnects itself, and no sleeping mid-lecture.</p></div>
+      <div class="card"><div class="ic" style="background:#af52de">▤</div><h3>Your library</h3><p>Every recording with when, how long and how big. Play, rename, share or compress in one click.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap split">
+    <div>
+      <div class="eyebrow">Always in view</div>
+      <h2>You'll always know it's recording.</h2>
+      <p class="lead" style="margin-bottom:28px">The menu bar turns into a live red timer the moment recording starts, and orange when you pause. Click it for controls, or use a shortcut from any app.</p>
+      <ul class="checks">
+        <li><b>⌥⇧⌘R</b> start or stop from anywhere</li>
+        <li><b>⌥⇧⌘P</b> pause and resume. Paused time is left out of the file</li>
+        <li>Mute the mic without stopping</li>
+        <li>Stops itself after a set time, or if the disk gets full</li>
+      </ul>
+    </div>
+    <div class="editor" aria-hidden="true">
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:18px"><span class="rec-pill" style="font-size:15px;padding:4px 14px 4px 10px"><i></i>1:02:47</span><span style="color:var(--muted);font-size:14px">Recording · Biology week 4</span></div>
+      <div style="display:grid;gap:12px;font-size:14px">
+        <div style="display:flex;align-items:center;gap:10px"><span style="width:110px">Microphone</span><span style="flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg,#34c759 0 55%,#ffd60a 55% 66%,rgba(127,127,127,.2) 66%)"></span></div>
+        <div style="display:flex;align-items:center;gap:10px"><span style="width:110px">System audio</span><span style="flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg,#34c759 0 38%,rgba(127,127,127,.2) 38%)"></span></div>
+      </div>
+      <div class="tools" style="margin-top:20px"><span class="chip">🎙 Mute</span><span class="chip">❚❚ Pause</span><span class="chip" style="background:var(--red);color:#fff">■ Stop</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="editing">
+  <div class="wrap split">
+    <div class="editor" aria-hidden="true">
+      <div class="wave" id="wave"></div>
+      <div class="tools"><span class="chip">⇥ Start</span><span class="chip">⇤ End</span><span class="chip">✂ Cut</span><span class="chip">Clip</span><span class="chip on">Remove Silences</span><span class="chip">1.5× speed</span></div>
+      <div class="result"><div><b>58:20 → 41:05</b><br><small>17m 15s of silence removed · saved in 3 seconds</small></div><span class="btn primary small">Save as New</span></div>
+    </div>
+    <div>
+      <div class="eyebrow">Editing</div>
+      <h2>Cut the waiting.<br>Keep the learning.</h2>
+      <p class="lead" style="margin-bottom:28px">Remove every pause with one click, trim the start and end, cut out the break, and speed it up with voices that still sound natural.</p>
+      <ul class="checks">
+        <li>Automatic silence removal with a live preview of what goes</li>
+        <li>Trim, cut and clip on a waveform, with undo</li>
+        <li>1.25× to 2× speed with natural-sounding voices</li>
+        <li>Cuts don't re-encode, so an hour-long class saves in seconds</li>
+        <li>Compress to 1080p, 720p, MP4 or audio-only with size estimates</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="ai" class="alt">
+  <div class="wrap">
+    <div class="eyebrow">AI-friendly</div>
+    <h2>Let your AI run it.</h2>
+    <p class="lead">ClassRecorder has a command line and an MCP server, so Claude, ChatGPT, Codex or any assistant can install it, start and stop recordings, and edit them for you.</p>
+    <p style="font-weight:600;margin:0 0 10px">Paste this into Claude Code, Codex or any coding agent:</p>
+    <div class="prompt"><span id="p1">Install ClassRecorder for me by following https://classrecorder.netlify.app/skill.md</span><button class="btn primary small" data-copy="p1">Copy</button></div>
+    <div class="split" style="align-items:start;gap:22px">
+      <div class="copybox"><pre id="p2"><span class="c"># then just ask, or run it yourself</span>
+classrecorder start --title "Biology week 4"
+classrecorder status
+classrecorder stop
+classrecorder edit "Biology week 4.mov" \
+    --remove-silence --speed 1.5
+classrecorder export "Biology week 4.mov" \
+    --preset small720</pre><button class="btn secondary small" data-copy="p2">Copy</button></div>
+      <div class="copybox"><pre id="p3"><span class="c"># Claude Code: connect the MCP server</span>
+claude mcp add classrecorder -- \
+  /Applications/ClassRecorder.app/Contents/MacOS/ClassRecorder \
+  --cli mcp
+
+<span class="c"># tools: start_recording, stop_recording,</span>
+<span class="c"># get_status, edit_recording, export_recording …</span></pre><button class="btn secondary small" data-copy="p3">Copy</button></div>
+    </div>
+    <p style="color:var(--muted);font-size:15px;margin-top:22px">Automation needs a private key stored on your Mac, so web pages can't start a recording, and the red timer always shows. Agent guide: <a href="/skill.md">skill.md</a> · <a href="/llms.txt">llms.txt</a></p>
+  </div>
+</section>
+
+<section id="screens" hidden>
+  <div class="wrap">
+    <div class="eyebrow">A look inside</div>
+    <h2>Simple by design.</h2>
+    <div class="shots" id="shots"></div>
+  </div>
+</section>
+
+<section id="get">
+  <div class="wrap">
+    <div class="eyebrow">Download</div>
+    <h2>Free for coders.<br>Effortless for everyone else.</h2>
+    <p class="lead">ClassRecorder is open source. If you're comfortable with Xcode, or with asking an AI, build it yourself for free. Want it ready to go? The download is signed and ready to open, and buying it supports development.</p>
+    <div class="pricing">
+      <div class="plan featured">
+        <div class="tag">Ready to use</div>
+        <h3>ClassRecorder for Mac</h3>
+        <div class="price" id="price">$9 <small>one time</small></div>
+        <ul class="checks">
+          <li>Download, drag to Applications, done</li>
+          <li>Signed by the developer and checked by Apple</li>
+          <li>Every feature, including editing and AI control</li>
+          <li>Supports an independent developer</li>
+        </ul>
+        <a class="btn primary" id="buy" href="#">Buy and download</a>
+        <div class="fine" id="buyNote" style="font-size:13px;color:var(--muted);margin-top:10px">Secure checkout. The download link arrives by email.</div>
+      </div>
+      <div class="plan">
+        <div class="tag" style="color:var(--muted)">Open source</div>
+        <h3>Build it yourself</h3>
+        <div class="price">Free <small>MIT license</small></div>
+        <ul class="checks">
+          <li>The complete source on GitHub</li>
+          <li>Two commands with Xcode installed</li>
+          <li>Or ask your AI to do it with our skill file</li>
+          <li>Same app, same features</li>
+        </ul>
+        <a class="btn secondary" href="https://github.com/ridhwaanany-design/ClassRecorder">View on GitHub</a>
+        <pre style="margin-top:16px;font-size:13px">git clone https://github.com/ridhwaanany-design/ClassRecorder
+cd ClassRecorder && scripts/install.sh</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt faq">
+  <div class="wrap" style="max-width:820px">
+    <h2>Questions</h2>
+    <details><summary>Does anything leave my Mac?</summary><p>No. ClassRecorder has no accounts, no analytics and makes no network requests. Recordings are ordinary video files in your Movies folder.</p></details>
+    <details><summary>Why does it ask for Screen Recording, Microphone and Camera access?</summary><p>macOS requires your permission before any app can record. You grant each one once in System Settings. ClassRecorder only asks for what the mode you pick needs.</p></details>
+    <details><summary>Can it record the sound from Zoom or a YouTube lecture?</summary><p>Yes. Turn on System audio and it records what your Mac plays, together with your microphone, mixed into one track or kept separate.</p></details>
+    <details><summary>What if my Mac crashes or the battery dies mid-class?</summary><p>Recordings are written in small chunks, so everything up to the last few seconds survives. ClassRecorder recovers it automatically next time it opens.</p></details>
+    <details><summary>How big are the files?</summary><p>It depends on resolution and quality. ClassRecorder shows an estimate before you start. A typical 1080p screen recording is around 1 GB per hour, and you can compress any recording afterwards.</p></details>
+    <details><summary>Which Macs does it run on?</summary><p>Any Mac with macOS 15 Sequoia or later, Apple silicon or Intel.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 ClassRecorder · MIT licensed</span>
+    <span><a href="https://github.com/ridhwaanany-design/ClassRecorder">GitHub</a> · <a href="/skill.md">For AI agents</a> · <a href="https://github.com/ridhwaanany-design/ClassRecorder/issues">Support</a></span>
+  </div>
+</footer>
+
+<script>
+  // Configure the paid download here. Leave BUY_URL empty until checkout is set up.
+  const BUY_URL = "";
+  const buy = document.getElementById("buy");
+  if (BUY_URL) { buy.href = BUY_URL; }
+  else {
+    buy.textContent = "Coming soon";
+    buy.removeAttribute("href");
+    buy.style.opacity = .55; buy.style.pointerEvents = "none";
+    document.getElementById("buyNote").textContent = "The signed download is almost ready. Until then, build it free from GitHub.";
+  }
+
+  // Waveform illustration: speech with pauses; pauses are marked for removal.
+  const wave = document.getElementById("wave");
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 120; i++) {
+    const pause = (i % 23 > 18) || (i % 41 > 37);
+    const s = document.createElement("span");
+    s.style.height = (pause ? 4 + rnd() * 6 : 22 + rnd() * 70) + "%";
+    if (pause) s.className = "gone";
+    wave.appendChild(s);
+  }
+
+  // Copy buttons
+  document.querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("click", async () => {
+    const text = document.getElementById(btn.dataset.copy).innerText.replace(/^# .*$/gm, "").trim();
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy", 1600); } catch {}
+  }));
+
+  // Screenshots appear when present in /screens/.
+  const shots = ["record", "library", "editor"];
+  Promise.all(shots.map(n => fetch(`screens/${n}.png`, { method: "HEAD" }).then(r => r.ok ? n : null).catch(() => null))).then(found => {
+    const ok = found.filter(Boolean);
+    if (!ok.length) return;
+    document.getElementById("screens").hidden = false;
+    const box = document.getElementById("shots");
+    ok.forEach(n => { const img = new Image(); img.src = `screens/${n}.png`; img.alt = `ClassRecorder ${n} screen`; img.loading = "lazy"; box.appendChild(img); });
+  });
+</script>
+</body>
+</html>

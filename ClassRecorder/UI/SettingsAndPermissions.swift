@@ -1,0 +1,407 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var s = app.settings
+        Form {
+            Section("Storage") {
+                LabeledContent("Recordings folder") {
+                    HStack {
+                        Text(s.recordingsFolder.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                            .lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(.secondary)
+                        Button("Change…") { chooseFolder() }
+                        Button { NSWorkspace.shared.open(s.recordingsFolder) } label: { Image(systemName: "folder") }
+                            .help("Open in Finder")
+                    }
+                }
+                if let free = DiskSpace.available(at: s.recordingsFolder) {
+                    LabeledContent("Free space", value: Fmt.bytes(free))
+                }
+            }
+            Section("While recording") {
+                Toggle("Show floating controls (timer, pause, stop)", isOn: $s.showFloatingControls)
+                Toggle("Hide the ClassRecorder window when screen recording starts", isOn: $s.hideWindowWhileRecording)
+                Toggle("Notify me when a recording is saved", isOn: $s.notifyWhenSaved)
+                    .onChange(of: s.notifyWhenSaved) { if s.notifyWhenSaved { Notifier.requestAuthorization() } }
+            }
+            Section("App") {
+                Toggle("Show icon in the Dock", isOn: $s.showDockIcon)
+                Toggle("Open at login", isOn: Binding(get: { s.launchAtLogin }, set: { s.launchAtLogin = $0 }))
+                Text("ClassRecorder always lives in the menu bar, even when its window is closed.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Keyboard shortcuts (work in any app)") {
+                LabeledContent("Start / stop recording", value: "⌥⇧⌘R")
+                LabeledContent("Pause / resume", value: "⌥⇧⌘P")
+                LabeledContent("Start / stop from the menu bar", value: "⌥-click the icon")
+            }
+            Section("AI & automation") {
+                AutomationSettings()
+            }
+            Section("Permissions") {
+                PermissionsList()
+            }
+            Section {
+                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Settings")
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Use Folder"
+        panel.directoryURL = app.settings.recordingsFolder
+        if panel.runModal() == .OK, let url = panel.url {
+            app.settings.recordingsFolder = url
+            app.library.setFolder(url)
+        }
+    }
+}
+
+struct PermissionsList: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(Permissions.Kind.allCases) { kind in
+                PermissionRow(kind: kind)
+            }
+            if app.permissions.screen == .needsRelaunch || app.permissions.screen == .denied {
+                HStack {
+                    Text("Turned on Screen Recording in System Settings? macOS needs ClassRecorder to reopen once.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Reopen ClassRecorder") { Permissions.relaunch() }
+                }
+            }
+        }
+    }
+}
+
+struct PermissionRow: View {
+    @Environment(AppModel.self) private var app
+    let kind: Permissions.Kind
+
+    var body: some View {
+        let status = app.permissions.status(kind)
+        HStack(spacing: 12) {
+            Image(systemName: kind.symbol)
+                .font(.title3)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color.accentColor.opacity(0.12)))
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kind.title).font(.callout.weight(.medium))
+                Text(kind.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            switch status {
+            case .granted:
+                Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green).labelStyle(.titleAndIcon)
+            case .notDetermined:
+                Button("Allow…") { Task { await app.permissions.request(kind) } }
+            case .denied:
+                Button("Open Settings") { app.permissions.openSettings(kind) }
+            case .needsRelaunch:
+                Button("Reopen App") { Permissions.relaunch() }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct PermissionInlineBanner: View {
+    @Environment(AppModel.self) private var app
+    let missing: [Permissions.Kind]
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.shield").foregroundStyle(.orange)
+            Text("This mode needs: \(missing.map(\.title).joined(separator: ", ")).")
+                .font(.callout)
+            Spacer()
+            Button("Set Up Permissions…") { app.showingPermissionsSheet = true }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.10)))
+    }
+}
+
+struct PermissionsSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 14) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Welcome to ClassRecorder").font(.title2.weight(.semibold))
+                    Text("Allow access once and you're ready to record your classes. You can change these any time in System Settings → Privacy & Security.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            PermissionsList()
+            HStack {
+                Button("Refresh") {
+                    app.permissions.refresh()
+                    Task { await app.permissions.probeScreenAccess(); await app.devices.refreshScreens() }
+                }
+                Spacer()
+                Button("Done") {
+                    app.settings.hasCompletedOnboarding = true
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(24)
+        .frame(width: 560)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            app.permissions.refresh()
+        }
+    }
+}
+
+// MARK: - Menu bar popover
+
+struct MenuBarView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let r = app.recorder
+        VStack(alignment: .leading, spacing: 14) {
+            if r.state == .idle {
+                IdleMenuContent()
+            } else {
+                ActiveMenuContent()
+            }
+            Divider()
+            HStack(spacing: 14) {
+                Button { app.showMain(.record) } label: { Label("Open", systemImage: "macwindow") }
+                Button { app.showMain(.library) } label: { Label("Recordings", systemImage: "film.stack") }
+                Spacer()
+                Button { app.showMain(.settings) } label: { Image(systemName: "gearshape") }.help("Settings")
+                Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.help("Quit ClassRecorder")
+            }
+            .buttonStyle(.borderless)
+            .font(.callout)
+        }
+        .padding(16)
+        .frame(width: 340)
+    }
+}
+
+private struct IdleMenuContent: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var s = app.settings
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("ClassRecorder").font(.headline)
+                Spacer()
+                Text("Ready").font(.caption).foregroundStyle(.secondary)
+            }
+            if let err = app.recorder.lastError {
+                Text(err).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                ForEach(CaptureMode.allCases) { mode in
+                    let selected = s.options.mode == mode
+                    Button { s.options.mode = mode } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: mode.symbol).font(.system(size: 16))
+                            Text(mode == .screenAndCamera ? "Screen+Cam" : mode.title).font(.caption2).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1.5))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack {
+                Toggle("Mic", isOn: $s.options.micEnabled).toggleStyle(.checkbox)
+                Toggle("System audio", isOn: $s.options.systemAudioEnabled).toggleStyle(.checkbox)
+            }
+            .font(.callout)
+            if s.options.micEnabled {
+                HStack(spacing: 8) {
+                    Image(systemName: "mic.fill").font(.caption).foregroundStyle(.secondary)
+                    LevelMeter(level: MicMonitor.shared.level, height: 6)
+                }
+            }
+            TextField("Recording name (optional)", text: $s.options.title)
+                .textFieldStyle(.roundedBorder)
+            Button {
+                app.recorder.start()
+            } label: {
+                Label("Start Recording", systemImage: "record.circle.fill")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+            .controlSize(.large)
+            if let last = app.library.recordings.first {
+                Button {
+                    app.selectedRecording = last.url
+                    app.showMain(.library)
+                } label: {
+                    HStack {
+                        Image(systemName: last.hasVideo ? "film" : "waveform").foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(last.title).lineLimit(1).truncationMode(.middle)
+                            Text("\(Fmt.listDate.string(from: last.createdAt)) · \(Fmt.duration(last.duration))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .onAppear {
+            if s.options.micEnabled { MicMonitor.shared.start(device: app.devices.microphone(for: s.options.micDeviceID)) }
+        }
+        .onDisappear { MicMonitor.shared.stop() }
+    }
+}
+
+private struct ActiveMenuContent: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let r = app.recorder
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                if r.state.isCapturing { RecordingDot(paused: r.state == .paused, size: 10) } else { ProgressView().controlSize(.mini) }
+                Text(r.state.label).font(.headline).foregroundStyle(r.state == .recording ? .red : .primary)
+                Spacer()
+                Text(Fmt.bytes(r.fileSize)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Text(Fmt.clock(r.elapsed))
+                .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit())
+                .frame(maxWidth: .infinity)
+            if let o = r.activeOptions {
+                Text(o.title.isEmpty ? o.sourceSummary : "\(o.title) · \(o.sourceSummary)")
+                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                if o.micEnabled { MeterRow(title: r.micMuted ? "Muted" : "Mic", symbol: r.micMuted ? "mic.slash.fill" : "mic.fill", level: r.micLevel) }
+                if o.systemAudioEnabled { MeterRow(title: "System", symbol: "speaker.wave.2.fill", level: r.systemLevel) }
+            }
+            if r.micSilentFor > 20 {
+                Label("Mic silent for \(Int(r.micSilentFor)) s", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            if let w = r.warning {
+                Text(w).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack { Spacer(); RecordingControlButtons(); Spacer() }
+        }
+    }
+}
+
+/// The floating pill.
+struct FloatingControlsView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let r = app.recorder
+        HStack(spacing: 10) {
+            RecordingDot(paused: r.state == .paused, size: 11)
+            Text(Fmt.clock(r.elapsed))
+                .font(.system(.title3, design: .rounded).monospacedDigit().weight(.semibold))
+                .frame(minWidth: 70, alignment: .leading)
+            if let o = r.activeOptions, o.micEnabled {
+                LevelMeter(level: r.micMuted ? .silent : r.micLevel, height: 5).frame(width: 46)
+                pillButton(r.micMuted ? "mic.slash.fill" : "mic.fill", help: r.micMuted ? "Unmute mic" : "Mute mic",
+                           tint: r.micMuted ? .orange : .primary) { r.toggleMicMute() }
+            }
+            pillButton(r.state == .paused ? "play.fill" : "pause.fill", help: r.state == .paused ? "Resume" : "Pause") { r.togglePause() }
+            pillButton("stop.fill", help: "Stop and save", tint: .red) { r.stop() }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .background(Capsule().fill(.regularMaterial))
+        .overlay(Capsule().strokeBorder(r.state == .paused ? Color.orange.opacity(0.6) : Color.red.opacity(0.6), lineWidth: 1.5))
+        .padding(4)
+        .fixedSize()
+    }
+
+    private func pillButton(_ symbol: String, help: String, tint: Color = .primary, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.primary.opacity(0.08)))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+
+struct AutomationSettings: View {
+    @State private var installResult: String?
+    @State private var copied: String?
+
+    private var exe: String { Bundle.main.executableURL?.path ?? "/Applications/ClassRecorder.app/Contents/MacOS/ClassRecorder" }
+    private var claudeCommand: String { "claude mcp add classrecorder -- \"\(exe)\" --cli mcp" }
+    private var mcpJSON: String {
+        """
+        {
+          "mcpServers": {
+            "classrecorder": { "command": "\(exe)", "args": ["--cli", "mcp"] }
+          }
+        }
+        """
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Let an AI assistant (Claude, ChatGPT, Codex…) or a script start recordings, stop them and edit them. Recordings started this way still show the red timer in the menu bar.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Install `classrecorder` command") {
+                    let r = CLI.install()
+                    installResult = (r["ok"] as? Bool) == true ? "Installed to \(r["installed"] ?? "") \(r["note"].map { "— \($0)" } ?? "")" : (r["error"] as? String)
+                }
+                Button("Copy Claude Code setup") { copy(claudeCommand, "Claude Code command") }
+                Button("Copy MCP config") { copy(mcpJSON, "MCP config") }
+            }
+            if let installResult { Text(installResult).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+            if let copied { Text("Copied \(copied).").font(.caption).foregroundStyle(.green) }
+            Text("""
+            classrecorder start --mode screen --title "Biology week 4"
+            classrecorder stop
+            classrecorder edit ~/Movies/ClassRecorder/Lecture.mov --remove-silence --speed 1.5
+            """)
+            .font(.system(.caption, design: .monospaced))
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
+            .textSelection(.enabled)
+        }
+    }
+
+    private func copy(_ text: String, _ what: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        copied = what
+    }
+}
