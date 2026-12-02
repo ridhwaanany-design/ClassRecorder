@@ -32,7 +32,7 @@ enum Transcriber {
         return false
     }
 
-    static var engineName: String { usesModernEngine ? "SpeechAnalyzer" : "SFSpeechRecognizer" }
+    static var engineName: String { WhisperModel.isEnabled ? WhisperModel.name : usesModernEngine ? "SpeechAnalyzer" : "SFSpeechRecognizer" }
 
     /// "" means the Mac's language.
     static func locale(for language: String) -> Locale {
@@ -64,7 +64,9 @@ enum Transcriber {
         progress(.preparing)
         var phrases: [TranscriptBuilder.Phrase]
         let used: Locale
-        if usesModernEngine, #available(macOS 26.0, *) {
+        if WhisperModel.isEnabled {
+            (phrases, used) = try await whisper(url: url, wanted: wanted, secondLanguage: secondLanguage, title: title, progress: progress)
+        } else if usesModernEngine, #available(macOS 26.0, *) {
             // One pass over the audio's loudness serves both the split points and the second-language pass.
             let duration = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
             let wantsSecond = !secondLanguage.isEmpty
@@ -87,6 +89,33 @@ enum Transcriber {
             }
         }
         return Transcript(title: title, language: used.identifier(.bcp47), createdAt: Date(), segments: segments)
+    }
+
+    /// Whisper writes the text. With a second language, Apple's recognizer runs alongside (on the
+    /// Neural Engine while Whisper uses the GPU) only to find where that language is spoken: its
+    /// doubtful words mark the quotations, which are then written in their own script.
+    private static func whisper(url: URL, wanted: Locale, secondLanguage: String, title: String,
+                                progress: @escaping @Sendable (Phase) -> Void) async throws -> ([TranscriptBuilder.Phrase], Locale) {
+        let envelope = try await AudioEnvelope.analyze(AVURLAsset(url: url))
+        let language = wanted.language.languageCode?.identifier ?? "en"
+        let second = secondLanguage.isEmpty ? nil : Locale(identifier: secondLanguage)
+        let wantsSecond = second.map { !$0.identifier.hasPrefix(language) } ?? false
+        var finder: Task<[TranscriptBuilder.Phrase]?, Never>?
+        if wantsSecond, usesModernEngine, #available(macOS 26.0, *) {
+            finder = Task(priority: .utility) { try? await ModernEngine.run(url: url, locale: wanted, envelope: envelope, progress: { _ in }).0 }
+        }
+        let prompt = WhisperEngine.prompt(title: title, vocabulary: WordFixes.all().map(\.meant), language: language)
+        let words = try await withTaskCancellationHandler {
+            try await WhisperEngine.run(url: url, language: language, prompt: prompt, envelope: envelope) { progress(.transcribing($0)) }
+        } onCancel: { finder?.cancel() }
+        var phrases = words
+        if let finder, let second, #available(macOS 26.0, *) {
+            progress(.secondLanguage(0))
+            if let apple = await finder.value, !apple.isEmpty {
+                phrases = try await ForeignPass.run(url: url, phrases: apple, locale: second, envelope: envelope, replacing: words, progress: progress)
+            }
+        }
+        return (phrases, Locale(identifier: language))
     }
 }
 
@@ -187,22 +216,7 @@ enum ModernEngine {
     }
 
     /// Cut points at the quietest moment near each even split, so no word is cut in half.
-    static func cuts(_ env: AudioEnvelope, pieces: Int) -> [Double] {
-        guard pieces > 1, !env.levels.isEmpty else { return [] }
-        let w = env.windowSeconds, span = Int(20 / w), win = max(1, Int(0.3 / w))
-        return (1..<pieces).map { k in
-            let target = Int(env.duration * Double(k) / Double(pieces) / w)
-            let lo = max(0, target - span), hi = min(env.levels.count - win, target + span)
-            var best = target, bestE = Float.greatestFiniteMagnitude
-            var i = lo
-            while i < hi {
-                let e = env.levels[i..<(i + win)].reduce(0, +)
-                if e < bestE { bestE = e; best = i + win / 2 }
-                i += max(1, win / 3)
-            }
-            return Double(best) * w
-        }
-    }
+    static func cuts(_ env: AudioEnvelope, pieces: Int) -> [Double] { env.quietCuts(pieces: pieces) }
 
     static func run(url: URL, locale wanted: Locale, envelope: AudioEnvelope? = nil,
                     progress: @escaping @Sendable (Transcriber.Phase) -> Void) async throws -> ([TranscriptBuilder.Phrase], Locale) {
@@ -420,7 +434,10 @@ enum ForeignPass {
         return true
     }
 
+    /// `replacing`: the words to edit when they come from another recognizer (Whisper) than the
+    /// `phrases` used to find the stretches.
     static func run(url: URL, phrases: [TranscriptBuilder.Phrase], locale wanted: Locale, envelope: AudioEnvelope? = nil,
+                    replacing target: [TranscriptBuilder.Phrase]? = nil,
                     progress: @escaping @Sendable (Transcriber.Phase) -> Void) async throws -> [TranscriptBuilder.Phrase] {
         guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted) else {
             throw Transcriber.Failure.unsupportedLanguage(Transcriber.displayName(wanted))
@@ -439,7 +456,7 @@ enum ForeignPass {
             return Double(env.levels[i..<j].filter { $0 >= threshold }.count) / Double(j - i)
         }
         let found = stretches(phrases: phrases, voiced: voiced, duration: env.duration)
-        guard !found.isEmpty else { return phrases }
+        guard !found.isEmpty else { return target ?? phrases }
 
         // Stretches are independent: recognize several at once.
         let width = max(1, min(6, ProcessInfo.processInfo.activeProcessorCount / 2))
@@ -462,25 +479,47 @@ enum ForeignPass {
                 add()
             }
         }
-        var removed = IndexSet()
+        var removed = IndexSet(), removedTarget = IndexSet()
         var added: [TranscriptBuilder.Phrase] = []
         for (n, s) in found.enumerated() {
             let heard = heardAll[n]
-            let ok = heard.map { accept(text: $0.0, confidence: $0.1, mainConfidence: s.mainConfidence, locale: locale) } ?? false
+            var ok = heard.map { accept(text: $0.0, confidence: $0.1, mainConfidence: s.mainConfidence, locale: locale) } ?? false
+            var covered: [Int] = []
+            if let target, let (text, _, span) = heard {
+                let window = span.lowerBound - 0.15...span.upperBound + 0.15
+                covered = target.indices.filter { window.contains((target[$0].start + target[$0].end) / 2) }
+                // Whisper understood English here: the second recognizer heard English as Arabic.
+                // A stray Latin word in the "Arabic" means it was guessing, and Whisper's text is better.
+                if ok, EnglishWords.hasLatinWord(text) { ok = false }
+                if ok, await EnglishWords.heardEnglish(covered.map { target[$0] }, over: span.upperBound - span.lowerBound) { ok = false }
+                // Whisper's own transliteration of the quotation can sit just outside it ("al-wadi wa").
+                if ok, let first = covered.first, let last = covered.last {
+                    var k = first - 1
+                    while k >= 0, window.lowerBound - target[k].end < 1.5, EnglishWords.looksTransliterated(target[k].text) { covered.insert(k, at: 0); k -= 1 }
+                    k = last + 1
+                    while k < target.count, target[k].start - window.upperBound < 1.5, EnglishWords.looksTransliterated(target[k].text) { covered.append(k); k += 1 }
+                }
+            }
             NotesEngine.log(String(format: "second language %.1f–%.1f main=%.2f → %@ %@", s.start, s.end, s.mainConfidence,
                                    heard.map { String(format: "%.2f «%@»", $0.1, $0.0) } ?? "nothing", ok ? "KEPT" : "dropped"))
             guard ok, let (text, conf, span) = heard else { continue }
             // The quotation replaces the words the main recognizer made of that same time; words
             // outside what the second recognizer actually heard are kept. A short phrase stays
             // inside the sentence; a longer quotation gets its own line.
-            if let r = s.words {
+            if target != nil {
+                covered.forEach { removedTarget.insert($0) }
+            } else if let r = s.words {
                 for k in r where (span.lowerBound - 0.15...span.upperBound + 0.15).contains((phrases[k].start + phrases[k].end) / 2) { removed.insert(k) }
             }
             let long = s.end - s.start >= 2.5 || text.split(separator: " ").count > 4
-            added.append(.init(start: s.start, end: s.end, text: text, confidence: conf, isForeign: long))
+            // Against Whisper's word times, place it where the Arabic was actually heard, so a
+            // one-word quotation lands between the right English words.
+            let at = target == nil ? s.start...s.end : max(s.start, span.lowerBound)...max(max(s.start, span.lowerBound), min(s.end, span.upperBound))
+            added.append(.init(start: at.lowerBound, end: at.upperBound, text: text, confidence: conf, isForeign: long))
         }
         progress(.secondLanguage(1))
-        let kept = phrases.enumerated().filter { !removed.contains($0.offset) }.map(\.element)
+        let kept = target.map { t in t.enumerated().filter { !removedTarget.contains($0.offset) }.map(\.element) }
+            ?? phrases.enumerated().filter { !removed.contains($0.offset) }.map(\.element)
         return (kept + added).sorted { $0.start < $1.start }
     }
 

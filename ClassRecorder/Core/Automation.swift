@@ -13,7 +13,7 @@ enum Automation {
     static let recordingCommands: Set<String> = ["start", "stop", "pause", "resume", "mute", "status", "devices", "permissions", "open",
                                                  "settings", "jobs", "queue", "cancel", "show"]
     static let fileCommands: Set<String> = ["list", "edit", "export", "analyze", "transcribe", "transcript", "notes",
-                                            "info", "search", "rename", "delete", "languages", "system", "fixes"]
+                                            "info", "search", "rename", "delete", "languages", "system", "fixes", "whisper"]
 
     static var directory: URL {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -351,6 +351,16 @@ enum Automation {
             }
             return j
 
+        case "whisper":
+            if let on = args["enabled"] as? Bool { UserDefaults.standard.set(!on, forKey: "whisperDisabled") }
+            if (args["uninstall"] as? Bool) == true {
+                do { try WhisperModel.remove() } catch { return self.error(error.localizedDescription) }
+            }
+            if (args["install"] as? Bool) == true, !WhisperModel.isInstalled {
+                do { try await WhisperModel.install { _ in } } catch { return self.error(error.localizedDescription) }
+            }
+            return whisperStatus().merging(["ok": true]) { a, _ in a }
+
         case "languages":
             let main = await Transcriber.supportedLanguages().map { $0.identifier(.bcp47) }.sorted()
             let second = await Transcriber.secondaryLanguages().map { $0.identifier(.bcp47) }.sorted()
@@ -366,12 +376,20 @@ enum Automation {
                            "transcription_engine": Transcriber.engineName, "notes_available": NotesEngine.unavailableReason == nil,
                            "app_running": !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty]
             if let free = DiskSpace.available(at: folder) { j["free_space"] = Fmt.bytes(free) }
+            j["whisper"] = whisperStatus()
             if let why = NotesEngine.unavailableReason { j["notes_unavailable_reason"] = why }
             return j
 
         default:
             return error("Unknown command \(cmd).")
         }
+    }
+
+    static func whisperStatus() -> JSON {
+        ["model": WhisperModel.name, "installed": WhisperModel.isInstalled, "enabled": WhisperModel.isEnabled,
+         "download_size": Fmt.bytes(WhisperModel.bytes), "engine": Transcriber.engineName,
+         "note": WhisperModel.isInstalled ? "Transcripts use Whisper; Apple's recognizer still finds second-language quotations."
+                                          : "Install for far better accuracy on accents and mixed-language terms (one-time download)."]
     }
 
     /// An explicit --output must be a new file: never a folder, never the source, never something that exists.

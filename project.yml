@@ -14,10 +14,16 @@ settings:
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
+packages:
+  WhisperBinary:
+    path: Packages/WhisperBinary
 targets:
   ClassRecorder:
     type: application
     platform: macOS
+    dependencies:
+      - package: WhisperBinary
+        product: whisper
     sources:
       - path: ClassRecorder
         excludes:

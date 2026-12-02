@@ -12,6 +12,7 @@
 		1A671A2B4F77F7098A9626B7 /* RecordingOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E93D6257B616F4D545B027E /* RecordingOptions.swift */; };
 		26FA5E1EA73D78CC3A1A5DAA /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73CB8F5E6301124F3E4312EF /* AppModel.swift */; };
 		2924EBB6CC55F480373D1E14 /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63EA1BC0037A1A4740D013FE /* Permissions.swift */; };
+		34C7B2F20550CB58BBC9853B /* whisper in Frameworks */ = {isa = PBXBuildFile; productRef = C115A5467CF7B3EB69BB2AE3 /* whisper */; };
 		37553DE1CB93B8B26ABB1403 /* SettingsAndPermissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A0074C1EF3894B74D232C83 /* SettingsAndPermissions.swift */; };
 		384786F2C62EBEC8277A8DD5 /* Formatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A89F45A64FD50B68E06757 /* Formatting.swift */; };
 		38576EDA2B0ABBAB3B06BCE8 /* AutomationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 935D4F95AFCA1C5B7D7FA2E7 /* AutomationTests.swift */; };
@@ -30,6 +31,7 @@
 		7203ABD1CAAF3FB3C8CC9CD9 /* LectureNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA391CBF78936460CE3FF3F3 /* LectureNotes.swift */; };
 		7890EE89F3A6D5C02754A88E /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEE37E10D5F5D6529D58ED67 /* Editor.swift */; };
 		796FF43C97FFDEDD0278AF14 /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ADC88BAD89364AD4CB239D9 /* Sharing.swift */; };
+		8E9186B8933AB51F38F082FA /* WhisperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD322D9AB9DEA5309F145C53 /* WhisperTests.swift */; };
 		926928212CD487DF3131AC12 /* StatusItemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46F741BB4C1BABA123081F4F /* StatusItemController.swift */; };
 		985662540ECD70AA13A9A619 /* AuditRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF6102D71E7926A5B0190AF8 /* AuditRegressionTests.swift */; };
 		99AB007F1C51AAB1BCE6CD15 /* CLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD5AE562737E022FDFEDA4E /* CLI.swift */; };
@@ -37,6 +39,7 @@
 		A40AC3E150FF6768407AE7E8 /* RecorderController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DC8FBF003D9A71DA8876C90 /* RecorderController.swift */; };
 		A5AAE8259FFBECC88D65356C /* NotesEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DA943B76B83934B45020D4F /* NotesEngine.swift */; };
 		C63F0E6416F66FF56DBB639D /* RecordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7257E568B32D915B0382135B /* RecordView.swift */; };
+		C6AD85CD448FA1A2C4C07EA3 /* Whisper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A61D6B5176A6C4457E1054D /* Whisper.swift */; };
 		DC5649011369A9E39734733E /* NotesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A51941798FA88A637412E01 /* NotesViews.swift */; };
 		E382ABE77A9A4CBC1513B77B /* RecordingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D91DD3BF917015A84EBDA0A /* RecordingSession.swift */; };
 		E62F5EB5943EBA342A34417B /* CaptureDeviceSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED16C64A5271ACDF68EFD594 /* CaptureDeviceSource.swift */; };
@@ -74,10 +77,12 @@
 		4799F49F813E925E66865A61 /* ClassRecorder.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClassRecorder.entitlements; sourceTree = "<group>"; };
 		48BE169C0C74AF08A1CF83CC /* PauseTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PauseTimeline.swift; sourceTree = "<group>"; };
 		4AD22E8E3C250AA11A9043DB /* EngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineTests.swift; sourceTree = "<group>"; };
+		54110CB778536B61085268DD /* WhisperBinary */ = {isa = PBXFileReference; lastKnownFileType = folder; name = WhisperBinary; path = Packages/WhisperBinary; sourceTree = SOURCE_ROOT; };
 		590C972BEE9777FF6E0786AE /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		6354E50AE8D3F0922E3E22AE /* OverlayWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayWindows.swift; sourceTree = "<group>"; };
 		63EA1BC0037A1A4740D013FE /* Permissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Permissions.swift; sourceTree = "<group>"; };
 		648722B7414D28C3084AAB66 /* ClassRecorderTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClassRecorderTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		6A61D6B5176A6C4457E1054D /* Whisper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Whisper.swift; sourceTree = "<group>"; };
 		6E773C555BC981F6A1BF7FF7 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7257E568B32D915B0382135B /* RecordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordView.swift; sourceTree = "<group>"; };
 		73CB8F5E6301124F3E4312EF /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -102,10 +107,22 @@
 		D7764276990AB324D538A24B /* EditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorTests.swift; sourceTree = "<group>"; };
 		DA391CBF78936460CE3FF3F3 /* LectureNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LectureNotes.swift; sourceTree = "<group>"; };
 		DA80206E7D4E0BBE3BEBB3B7 /* TranscriptNotesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptNotesTests.swift; sourceTree = "<group>"; };
+		DD322D9AB9DEA5309F145C53 /* WhisperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperTests.swift; sourceTree = "<group>"; };
 		EAF4A31B7C1EC8BFBAD46EBD /* Transcriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Transcriber.swift; sourceTree = "<group>"; };
 		EBDF8041739A2C9C2AF494A1 /* ExportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportSheet.swift; sourceTree = "<group>"; };
 		ED16C64A5271ACDF68EFD594 /* CaptureDeviceSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureDeviceSource.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		69D68EF96A583852C8992B70 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				34C7B2F20550CB58BBC9853B /* whisper in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		3A7DB29DFA35D824FBEFAE87 /* Core */ = {
@@ -128,6 +145,7 @@
 				B4A7E396B6B8468697C7D44B /* SettingsStore.swift */,
 				EAF4A31B7C1EC8BFBAD46EBD /* Transcriber.swift */,
 				1940F30E19DEC0F748C8F539 /* Transcript.swift */,
+				6A61D6B5176A6C4457E1054D /* Whisper.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -182,6 +200,14 @@
 			path = ClassRecorder;
 			sourceTree = "<group>";
 		};
+		BD12BBA02756368A8056468C /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				54110CB778536B61085268DD /* WhisperBinary */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
 		BE978724069AFAA1A7BD1C0F /* Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -196,6 +222,7 @@
 			children = (
 				BB74EE87D1CAFAE6AAA16C1E /* ClassRecorder */,
 				DEA5E5056850C01CA7337B84 /* ClassRecorderTests */,
+				BD12BBA02756368A8056468C /* Packages */,
 				772DD6E792419853EAA99A0E /* Products */,
 			);
 			sourceTree = "<group>";
@@ -209,6 +236,7 @@
 				4AD22E8E3C250AA11A9043DB /* EngineTests.swift */,
 				7FB1204731A3038F76A4A686 /* TestMedia.swift */,
 				DA80206E7D4E0BBE3BEBB3B7 /* TranscriptNotesTests.swift */,
+				DD322D9AB9DEA5309F145C53 /* WhisperTests.swift */,
 			);
 			path = ClassRecorderTests;
 			sourceTree = "<group>";
@@ -231,6 +259,7 @@
 			buildPhases = (
 				D7632F56E277D46DC05504D0 /* Sources */,
 				BE0F7E25871E1B59DACE0505 /* Resources */,
+				69D68EF96A583852C8992B70 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -238,6 +267,7 @@
 			);
 			name = ClassRecorder;
 			packageProductDependencies = (
+				C115A5467CF7B3EB69BB2AE3 /* whisper */,
 			);
 			productName = ClassRecorder;
 			productReference = 036B41C6AA138D70E7524F29 /* ClassRecorder.app */;
@@ -289,6 +319,9 @@
 			);
 			mainGroup = D49BDEC8CA67125C1F13171D;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				86566615ED0FE5572D87D266 /* XCLocalSwiftPackageReference "Packages/WhisperBinary" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 772DD6E792419853EAA99A0E /* Products */;
 			projectDirPath = "";
@@ -322,6 +355,7 @@
 				51F5A90AE1A8109F60CBA739 /* EngineTests.swift in Sources */,
 				6E36A875440E5783E6C6F075 /* TestMedia.swift in Sources */,
 				5D0A747CF2DE7E1691E66EC5 /* TranscriptNotesTests.swift in Sources */,
+				8E9186B8933AB51F38F082FA /* WhisperTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -363,6 +397,7 @@
 				926928212CD487DF3131AC12 /* StatusItemController.swift in Sources */,
 				F61544FD1ECA57E8CF3F3A06 /* Transcriber.swift in Sources */,
 				66020B2DC1D612A276A33E3F /* Transcript.swift in Sources */,
+				C6AD85CD448FA1A2C4C07EA3 /* Whisper.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -626,6 +661,20 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		86566615ED0FE5572D87D266 /* XCLocalSwiftPackageReference "Packages/WhisperBinary" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/WhisperBinary;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C115A5467CF7B3EB69BB2AE3 /* whisper */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = whisper;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5BD4DE4ED584D26FB73194E1 /* Project object */;
 }

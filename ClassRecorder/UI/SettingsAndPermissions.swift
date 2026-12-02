@@ -435,6 +435,7 @@ struct TranscriptSettings: View {
 
     var body: some View {
         @Bindable var s = app.settings
+        WhisperSettings()
         Toggle("Transcribe every recording automatically", isOn: $s.autoTranscribe)
         Picker("Language", selection: $s.transcriptLanguage) {
             Text("Same as this Mac (\(Transcriber.displayName(Locale.current)))").tag("")
@@ -460,6 +461,64 @@ struct TranscriptSettings: View {
         } else {
             Text("Notes are written by Apple Intelligence on this Mac: it reads the class, cleans the transcript in several passes, then writes notes with timestamps, diagrams and review questions. Nothing is uploaded.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Keeps a download going when Settings closes.
+@MainActor @Observable final class WhisperInstaller {
+    static let shared = WhisperInstaller()
+    var installed = WhisperModel.isInstalled
+    var progress: Double?
+    var problem: String?
+    private var task: Task<Void, Never>?
+
+    func install() {
+        guard task == nil else { return }
+        progress = 0; problem = nil
+        task = Task {
+            do {
+                try await WhisperModel.install { p in Task { @MainActor in if self.progress != nil { self.progress = p } } }
+            } catch let e as URLError where e.code == .cancelled {
+            } catch is CancellationError {
+            } catch { problem = error.localizedDescription }
+            installed = WhisperModel.isInstalled
+            progress = nil; task = nil
+        }
+    }
+
+    func cancel() { task?.cancel() }
+
+    func remove() {
+        do { try WhisperModel.remove() } catch { problem = error.localizedDescription }
+        installed = WhisperModel.isInstalled
+    }
+}
+
+struct WhisperSettings: View {
+    @State private var model = WhisperInstaller.shared
+    @AppStorage("whisperDisabled") private var disabled = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Most accurate transcripts (Whisper)").font(.headline)
+                Spacer()
+                if model.installed {
+                    Toggle("Use Whisper", isOn: Binding(get: { !disabled }, set: { disabled = !$0 })).labelsHidden().toggleStyle(.switch)
+                } else if let p = model.progress {
+                    ProgressView(value: p).frame(width: 140)
+                    Button("Cancel") { model.cancel() }
+                } else {
+                    Button("Download (\(Fmt.bytes(WhisperModel.bytes)))") { model.install() }
+                }
+            }
+            Text("Understands accents and classes that mix English with Arabic or other languages, and spells terms like ijtihad and qiyās correctly. Runs on this Mac’s graphics chip; nothing is uploaded. A one-time download; uses about 1 GB of memory while transcribing.")
+                .font(.caption).foregroundStyle(.secondary)
+            if model.installed {
+                Button("Remove Whisper", role: .destructive) { model.remove() }.buttonStyle(.link).font(.caption)
+            }
+            if let problem = model.problem { Text(problem).font(.caption).foregroundStyle(.orange) }
         }
     }
 }

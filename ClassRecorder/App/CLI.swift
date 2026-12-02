@@ -42,6 +42,8 @@ enum CLI {
       classrecorder delete FILE --confirm moves it (and its transcript and notes) to the Trash
       classrecorder languages | system
       classrecorder fixes [--heard clios --meant qiyas] [--remove clios] [FILE]
+      classrecorder whisper [--install | --uninstall] [--on | --off]
+                                      Whisper transcription: status, one-time 574 MB download, switch on/off
                                           words speech recognition mishears, fixed in every transcript
       classrecorder settings [...]        (in the app) transcription and notes settings
       classrecorder queue FILE [--what transcript|notes] | jobs | cancel FILE | show FILE [--tab notes]
@@ -149,6 +151,7 @@ enum CLI {
         "--system-audio": ("system_audio", true), "--separate-tracks": ("mix_audio", false), "--no-cursor": ("cursor", false),
         "--highlight-clicks": ("highlight_clicks", true), "--remove-silence": ("remove_silence", true), "--replace": ("replace", true),
         "--make": ("make", true), "--no-transcript": ("include_transcript", false), "--json": ("json", true), "--confirm": ("confirm", true),
+        "--install": ("install", true), "--uninstall": ("uninstall", true), "--on": ("enabled", true), "--off": ("enabled", false),
     ]
     static let strings: [String: String] = [
         "--mode": "mode", "--title": "title", "--resolution": "resolution", "--codec": "codec", "--quality": "quality",
@@ -355,6 +358,10 @@ final class MCPServer {
              schema: object(["heard": prop("string", "What speech recognition writes"), "meant": prop("string", "What it should be"),
                              "remove": prop("string", "Remove the fix for this heard text"),
                              "path": prop("string", "Also re-apply all fixes to this recording's transcript")])),
+        Tool(name: "transcription_engine", command: "whisper",
+             description: "Whisper (large-v3-turbo, runs on this Mac) gives far more accurate transcripts than Apple's recognizer for accents and lectures mixing English with Arabic or other languages. Shows its status; install downloads it once (574 MB, takes a few minutes); enabled switches it on or off.",
+             schema: object(["install": prop("boolean", "Download and install the Whisper model"), "uninstall": prop("boolean", "Delete the model"),
+                             "enabled": prop("boolean", "Use Whisper for new transcripts when installed")])),
         Tool(name: "list_languages", command: "languages", description: "Languages available for transcripts and second-language quotations, and whether class notes (Apple Intelligence) are available.", schema: object([:])),
         Tool(name: "system_info", command: "system", description: "App version, macOS, recordings folder, free space, engines, and whether the app is running.", schema: object([:])),
         Tool(name: "show_recording", command: "show", description: "Open a recording in the app's library, on the Details, Transcript or Notes tab.",
