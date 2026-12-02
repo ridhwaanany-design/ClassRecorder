@@ -248,13 +248,20 @@ struct RecordingDetailView: View {
                         Button { onEdit() } label: { Label("Edit", systemImage: "scissors") }
                             .buttonStyle(.borderedProminent)
                             .help("Trim, cut, remove silences, speed up")
-                        Button { onExport() } label: { Label("Compress…", systemImage: "arrow.down.right.and.arrow.up.left") }
-                        ShareLink(item: recording.url) { Label("Share", systemImage: "square.and.arrow.up") }
-                        Button { NSWorkspace.shared.activateFileViewerSelecting([recording.url]) } label: { Label("Show in Finder", systemImage: "folder") }
-                        Button { NSWorkspace.shared.open(recording.url) } label: { Label("QuickTime", systemImage: "play.rectangle") }
+                        Button { onExport() } label: { Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left") }
+                            .help("Make a smaller copy or convert to MP4 / audio")
                         Spacer()
-                        Button(role: .destructive) { onTrash() } label: { Label("Delete", systemImage: "trash") }
+                        ShareLink(item: recording.url) { Image(systemName: "square.and.arrow.up") }
+                            .help("Share")
+                        Button { NSWorkspace.shared.activateFileViewerSelecting([recording.url]) } label: { Image(systemName: "folder") }
+                            .help("Show in Finder")
+                        Button { NSWorkspace.shared.open(recording.url) } label: { Image(systemName: "play.rectangle") }
+                            .help("Open in QuickTime Player")
+                        Button(role: .destructive) { onTrash() } label: { Image(systemName: "trash") }
+                            .help("Move to Trash")
                     }
+                    .labelStyle(.titleAndIcon)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(20)
             }
