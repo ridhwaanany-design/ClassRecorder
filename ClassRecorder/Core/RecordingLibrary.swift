@@ -156,17 +156,21 @@ final class RecordingLibrary {
 
     nonisolated static func scan(folder: URL, cache: [String: MediaInfo]) async -> ([Recording], [String: MediaInfo]) {
         let fm = FileManager.default
-        let keys: [URLResourceKey] = [.fileSizeKey, .creationDateKey, .contentModificationDateKey, .isRegularFileKey]
+        let keys: [URLResourceKey] = [.fileSizeKey, .creationDateKey, .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
         guard let urls = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else {
             return ([], cache)
         }
         var out: [Recording] = []
         var newCache: [String: MediaInfo] = [:]
         for url in urls where mediaExtensions.contains(url.pathExtension.lowercased()) {
-            guard let v = try? url.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { continue }
+            guard var v = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+            // A symlink to a recording counts as that recording.
+            if v.isSymbolicLink == true, let r = try? url.resolvingSymlinksInPath().resourceValues(forKeys: Set(keys)) { v = r }
+            guard v.isRegularFile == true else { continue }
             let size = Int64(v.fileSize ?? 0)
             let modified = v.contentModificationDate ?? .distantPast
-            let key = "\(url.lastPathComponent)|\(size)|\(Int(modified.timeIntervalSince1970))"
+            // Full path and millisecond time: two folders' "class.mp4" never share cached facts.
+            let key = "\(url.standardizedFileURL.path)|\(size)|\(Int64(modified.timeIntervalSince1970 * 1000))"
             var info = cache[key]
             if info == nil { info = await MediaInfo.read(url) }
             guard let info else { continue }

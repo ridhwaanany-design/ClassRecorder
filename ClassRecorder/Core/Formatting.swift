@@ -83,3 +83,48 @@ enum DiskSpace {
         return nil
     }
 }
+
+/// Writes outputs without ever destroying something that isn't ours: render into a temporary
+/// sibling, then move it into place only once it's complete.
+enum SafeOutput {
+    enum Problem: LocalizedError {
+        case isDirectory(String), sameAsSource
+        var errorDescription: String? {
+            switch self {
+            case .isDirectory(let p): return "“\(p)” is a folder. Give a file name to save to."
+            case .sameAsSource: return "The output can't be the recording itself. Use --replace to replace the original, or choose another name."
+            }
+        }
+    }
+
+    static func sameFile(_ a: URL, _ b: URL) -> Bool {
+        let ra = a.resolvingSymlinksInPath().standardizedFileURL, rb = b.resolvingSymlinksInPath().standardizedFileURL
+        if ra.path == rb.path { return true }
+        let ka = (try? ra.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject
+        let kb = (try? rb.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject
+        return ka != nil && ka == kb // hard links
+    }
+
+    static func validate(destination: URL, source: URL?) throws {
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: destination.path, isDirectory: &isDir), isDir.boolValue {
+            throw Problem.isDirectory(destination.path)
+        }
+        if let source, sameFile(source, destination) { throw Problem.sameAsSource }
+    }
+
+    static func temporary(for destination: URL) -> URL {
+        destination.deletingLastPathComponent()
+            .appendingPathComponent(".partial-\(UUID().uuidString.prefix(8))-\(destination.lastPathComponent)")
+    }
+
+    /// Puts a finished file in place, replacing an existing regular file at the destination.
+    static func commit(_ temp: URL, to destination: URL) throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: destination.path) {
+            _ = try fm.replaceItemAt(destination, withItemAt: temp)
+        } else {
+            try fm.moveItem(at: temp, to: destination)
+        }
+    }
+}

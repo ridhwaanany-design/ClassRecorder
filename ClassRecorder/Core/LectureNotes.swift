@@ -68,14 +68,15 @@ struct ClassNotes: Codable, Equatable {
 }
 
 enum NotesFile {
+    /// `Biology.mov` → `Biology.mov.notes.md` (extension kept so sidecars never collide).
     static func markdownURL(for media: URL) -> URL {
-        media.deletingPathExtension().appendingPathExtension("notes").appendingPathExtension("md")
+        media.appendingPathExtension("notes").appendingPathExtension("md")
     }
 
     /// Hidden next to the recordings so the folder stays tidy.
     static func jsonURL(for media: URL) -> URL {
         media.deletingLastPathComponent().appendingPathComponent(".classrecorder", isDirectory: true)
-            .appendingPathComponent(media.deletingPathExtension().lastPathComponent + ".notes.json")
+            .appendingPathComponent(media.lastPathComponent + ".notes.json")
     }
 
     static func exists(for media: URL) -> Bool { FileManager.default.fileExists(atPath: jsonURL(for: media).path) }
@@ -110,7 +111,7 @@ enum NotesFile {
 /// Every file that belongs to a recording, so renames and deletes keep them together.
 enum Sidecars {
     static func urls(for media: URL) -> [URL] {
-        [TranscriptFile.url(for: media), NotesFile.markdownURL(for: media), NotesFile.jsonURL(for: media)]
+        [TranscriptFile.url(for: media), TranscriptFile.timingURL(for: media), NotesFile.markdownURL(for: media), NotesFile.jsonURL(for: media)]
     }
 
     static func move(from old: URL, to new: URL) {
@@ -132,7 +133,7 @@ enum Sidecars {
 
 enum NotesRenderer {
     static func clock(_ t: Double) -> String {
-        let s = max(0, Int(t))
+        let s = TranscriptFile.safeSeconds(t)
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
     }
 
@@ -243,7 +244,7 @@ enum NotesRenderer {
     /// `interactive`: timestamps become links (`seek:<seconds>`) the app intercepts to jump the player.
     static func html(_ n: ClassNotes, interactive: Bool, includeTranscript: Bool = true) -> String {
         func t(_ s: Double) -> String {
-            interactive ? "<a class=\"ts\" href=\"seek:\(Int(s))\">\(clock(s))</a>" : "<span class=\"ts\">\(clock(s))</span>"
+            interactive ? "<a class=\"ts\" href=\"seek:\(TranscriptFile.safeSeconds(s))\">\(clock(s))</a>" : "<span class=\"ts\">\(clock(s))</span>"
         }
         var h = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>\(esc(n.title))</title><style>\(css)</style></head><body><main>"
         h += "<header class=\"cover\"><div class=\"eyebrow\">\(esc([n.subject, n.topic].filter { !$0.isEmpty }.joined(separator: " · ")))</div>"

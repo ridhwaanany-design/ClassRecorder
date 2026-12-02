@@ -70,6 +70,7 @@ final class MediaTranscoder: @unchecked Sendable {
 
     func run(source: URL, destination: URL, options: Options,
              progress: (@Sendable (Double) -> Void)? = nil) async throws {
+        try SafeOutput.validate(destination: destination, source: source)
         let asset = AVURLAsset(url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         try await run(asset: asset, destination: destination, options: options, progress: progress)
     }
@@ -83,8 +84,12 @@ final class MediaTranscoder: @unchecked Sendable {
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
 
+        try SafeOutput.validate(destination: destination, source: nil)
         let reader = try AVAssetReader(asset: asset)
-        try? FileManager.default.removeItem(at: destination)
+        // Write next to the destination, and only move into place once complete: a failure or
+        // cancel never touches whatever was at the destination.
+        let finalDestination = destination
+        let destination = SafeOutput.temporary(for: finalDestination)
         let writer = try AVAssetWriter(outputURL: destination, fileType: options.fileType)
         writer.shouldOptimizeForNetworkUse = options.fileType == .mp4 || options.fileType == .m4a
         state.withLock { $0.reader = reader; $0.writer = writer }
@@ -246,6 +251,10 @@ final class MediaTranscoder: @unchecked Sendable {
         guard writer.status == .completed else {
             try? FileManager.default.removeItem(at: destination)
             throw TranscodeError.writerFailed(writer.error?.localizedDescription ?? "status \(writer.status.rawValue)")
+        }
+        do { try SafeOutput.commit(destination, to: finalDestination) } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
         }
         progress?(1)
     }

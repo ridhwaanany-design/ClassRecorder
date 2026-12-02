@@ -31,6 +31,7 @@
 		7890EE89F3A6D5C02754A88E /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEE37E10D5F5D6529D58ED67 /* Editor.swift */; };
 		796FF43C97FFDEDD0278AF14 /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ADC88BAD89364AD4CB239D9 /* Sharing.swift */; };
 		926928212CD487DF3131AC12 /* StatusItemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46F741BB4C1BABA123081F4F /* StatusItemController.swift */; };
+		985662540ECD70AA13A9A619 /* AuditRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF6102D71E7926A5B0190AF8 /* AuditRegressionTests.swift */; };
 		99AB007F1C51AAB1BCE6CD15 /* CLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD5AE562737E022FDFEDA4E /* CLI.swift */; };
 		9B70343F10DB363DC33AF0BE /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A7E396B6B8468697C7D44B /* SettingsStore.swift */; };
 		A40AC3E150FF6768407AE7E8 /* RecorderController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DC8FBF003D9A71DA8876C90 /* RecorderController.swift */; };
@@ -91,6 +92,7 @@
 		B4A7E396B6B8468697C7D44B /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
 		B61068D595D897A5ED28A058 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		BF07494674E635E639FFCC5A /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
+		BF6102D71E7926A5B0190AF8 /* AuditRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditRegressionTests.swift; sourceTree = "<group>"; };
 		C20E72CBD30961AF4F011268 /* MediaTranscoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaTranscoder.swift; sourceTree = "<group>"; };
 		C4C87E10FB8019061DA64E9F /* RecordingLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingLibrary.swift; sourceTree = "<group>"; };
 		C5CDBE1C152188FAE40FDFBD /* AudioUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioUtils.swift; sourceTree = "<group>"; };
@@ -201,6 +203,7 @@
 		DEA5E5056850C01CA7337B84 /* ClassRecorderTests */ = {
 			isa = PBXGroup;
 			children = (
+				BF6102D71E7926A5B0190AF8 /* AuditRegressionTests.swift */,
 				935D4F95AFCA1C5B7D7FA2E7 /* AutomationTests.swift */,
 				D7764276990AB324D538A24B /* EditorTests.swift */,
 				4AD22E8E3C250AA11A9043DB /* EngineTests.swift */,
@@ -313,6 +316,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				985662540ECD70AA13A9A619 /* AuditRegressionTests.swift in Sources */,
 				38576EDA2B0ABBAB3B06BCE8 /* AutomationTests.swift in Sources */,
 				183434DB674DF0A630000BFD /* EditorTests.swift in Sources */,
 				51F5A90AE1A8109F60CBA739 /* EngineTests.swift in Sources */,

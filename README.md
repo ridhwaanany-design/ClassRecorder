@@ -6,6 +6,14 @@ Native macOS app · menu bar timer you can't miss · built-in library and editor
 
 <p align="center"><a href="https://classrecorder-app.netlify.app">Website</a> · <a href="#install-from-source-free">Build from source (free)</a> · <a href="#ai-agents">AI agents</a></p>
 
+<p align="center">
+  <img src="website/screens/record.png" width="49%" alt="Recording options: screen, screen + camera, camera or audio, with live microphone levels">
+  <img src="website/screens/library.png" width="49%" alt="The recordings library with thumbnails, details and actions">
+</p>
+<p align="center">
+  <img src="website/screens/editor.png" width="70%" alt="The editor: waveform, trim, cut, remove silences and speed">
+</p>
+
 ---
 
 ## What it does
@@ -21,7 +29,7 @@ Native macOS app · menu bar timer you can't miss · built-in library and editor
 - **Transcripts, on your Mac** — every class transcribed with Apple's on-device speech recognition (an hour in about two minutes), a timestamp on every line you can click to jump the video, search across everything you've recorded, subtitles (SRT/VTT). Optionally listens for a second language: Arabic quotations are written in Arabic script, not transliteration.
 - **Class notes by Apple Intelligence** — the model reads the whole class first, cleans up the transcript in several passes (every edit checked so nothing is dropped or invented), then writes notes: sections with timestamps, key points, definitions, diagrams, takeaways and review questions. Export as Markdown or a PDF. Nothing is uploaded.
 - **Easy sharing** — Share menu with AirDrop, Mail and Messages; "share a smaller copy" compresses on the fly; drag a recording out of the library; ⌘C to copy it.
-- **AI-friendly** — a `classrecorder` CLI and an MCP server (31 tools, plus transcripts and notes as resources and study prompts) let Claude, ChatGPT, Codex or any script record, search, transcribe, make notes and edit.
+- **AI-friendly** — a `classrecorder` CLI and an MCP server (30 tools, plus transcripts and notes as resources and study prompts) let Claude, ChatGPT, Codex or any script record, search, transcribe, make notes and edit.
 - **Global shortcuts** — ⌥⇧⌘R start/stop, ⌥⇧⌘P pause, ⌥-click the menu bar icon.
 
 ## Get it

@@ -43,20 +43,48 @@ struct Transcript: Equatable {
 enum TranscriptFile {
     static let suffix = ".transcript.txt"
 
-    /// `Biology.mov` → `Biology.transcript.txt` in the same folder.
+    /// `Biology.mov` → `Biology.mov.transcript.txt` in the same folder. The extension is kept so
+    /// `class.mov` and `class.mp4` never share (and overwrite) one transcript.
     static func url(for media: URL) -> URL {
-        media.deletingPathExtension().appendingPathExtension("transcript").appendingPathExtension("txt")
+        media.appendingPathExtension("transcript").appendingPathExtension("txt")
+    }
+
+    /// Exact timings (fractions of a second, end times), hidden next to the readable text.
+    static func timingURL(for media: URL) -> URL {
+        media.deletingLastPathComponent().appendingPathComponent(".classrecorder", isDirectory: true)
+            .appendingPathComponent(media.lastPathComponent + ".transcript.json")
     }
 
     static func exists(for media: URL) -> Bool { FileManager.default.fileExists(atPath: url(for: media).path) }
 
+    private struct Timing: Codable { var textHash: UInt64; var segments: [TranscriptSegment] }
+
+    /// FNV-1a: a stable fingerprint of the text file, to tell whether someone edited it.
+    static func fingerprint(_ s: String) -> UInt64 {
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for b in s.utf8 { h = (h ^ UInt64(b)) &* 0x100_0000_01b3 }
+        return h
+    }
+
     static func load(for media: URL) -> Transcript? {
         guard let s = try? String(contentsOf: url(for: media), encoding: .utf8) else { return nil }
-        return parse(s, fallbackTitle: media.deletingPathExtension().lastPathComponent)
+        var t = parse(s, fallbackTitle: media.deletingPathExtension().lastPathComponent)
+        // Untouched since we wrote it: use the exact timings. Edited by hand: the text wins.
+        if let data = try? Data(contentsOf: timingURL(for: media)), let timing = try? JSONDecoder().decode(Timing.self, from: data),
+           timing.textHash == fingerprint(s), timing.segments.count == t.segments.count {
+            t.segments = zip(t.segments, timing.segments).map { TranscriptSegment(start: $1.start, end: $1.end, text: $0.text) }
+        }
+        return t
     }
 
     static func save(_ t: Transcript, for media: URL) throws {
-        try serialize(t).write(to: url(for: media), atomically: true, encoding: .utf8)
+        let text = serialize(t)
+        try text.write(to: url(for: media), atomically: true, encoding: .utf8)
+        let timing = timingURL(for: media)
+        try? FileManager.default.createDirectory(at: timing.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(Timing(textHash: fingerprint(text), segments: t.segments)) {
+            try? data.write(to: timing, options: .atomic)
+        }
     }
 
     // MARK: Format
@@ -69,7 +97,7 @@ enum TranscriptFile {
     }()
 
     static func serialize(_ t: Transcript) -> String {
-        var out = "# \(t.title)\n"
+        var out = "# \(t.title.components(separatedBy: .newlines).joined(separator: " "))\n"
         out += "# Transcribed on this Mac by ClassRecorder · Language: \(t.language) · \(headerDate.string(from: t.createdAt))\n\n"
         for s in t.segments { out += "[\(stamp(s.start))] \(s.text)\n" }
         return out
@@ -122,15 +150,25 @@ enum TranscriptFile {
     static func splitStamp(_ line: String) -> (Double, String)? {
         guard line.hasPrefix("["), let close = line.firstIndex(of: "]") else { return nil }
         let inside = line[line.index(after: line.startIndex)..<close]
-        let parts = inside.split(separator: ":").map { Double($0) }
-        guard parts.allSatisfy({ $0 != nil }), (2...3).contains(parts.count) else { return nil }
-        let n = parts.compactMap { $0 }
+        // Digits only (optional decimals): "nan", "inf" or "1e30" are not timestamps.
+        let parts = inside.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        guard (2...3).contains(parts.count),
+              parts.allSatisfy({ !$0.isEmpty && $0.count <= 6 && $0.allSatisfy { $0.isNumber || $0 == "." } && $0.filter { $0 == "." }.count <= 1 }) else { return nil }
+        let n = parts.compactMap { Double($0) }
+        guard n.count == parts.count else { return nil }
         let seconds = n.count == 3 ? n[0] * 3600 + n[1] * 60 + n[2] : n[0] * 60 + n[1]
+        guard seconds.isFinite, seconds >= 0, seconds < 1_000_000 else { return nil }
         return (seconds, line[line.index(after: close)...].trimmingCharacters(in: .whitespaces))
     }
 
+    /// Seconds as an Int, safe for any Double (NaN, infinities, huge values).
+    static func safeSeconds(_ t: Double) -> Int {
+        guard t.isFinite else { return 0 }
+        return Int(min(max(t, 0), 9_999_999))
+    }
+
     static func stamp(_ t: Double) -> String {
-        let s = max(0, Int(t.rounded(.down)))
+        let s = safeSeconds(t.rounded(.down))
         return String(format: "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
     }
 
@@ -226,7 +264,7 @@ enum TranscriptFile {
     }
 
     private static func cueStamp(_ t: Double, _ sep: String) -> String {
-        let ms = max(0, Int((t * 1000).rounded()))
+        let ms = safeSeconds(t) * 1000 + Int(((t.isFinite ? t : 0) - Double(safeSeconds(t))).clamped(0, 0.999) * 1000)
         return String(format: "%02d:%02d:%02d%@%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, sep, ms % 1000)
     }
 }
@@ -423,4 +461,8 @@ enum WordFixes {
         if changed > 0 { try TranscriptFile.save(t, for: media) }
         return changed
     }
+}
+
+extension Comparable {
+    func clamped(_ lo: Self, _ hi: Self) -> Self { min(max(self, lo), hi) }
 }

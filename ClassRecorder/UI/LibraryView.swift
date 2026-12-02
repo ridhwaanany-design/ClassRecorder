@@ -283,23 +283,11 @@ struct RecordingDetailView: View {
                         Button(action: onRename) { Image(systemName: "pencil") }.buttonStyle(.borderless).help("Rename")
                         Spacer()
                     }
-                    HStack(spacing: 10) {
-                        Button { onEdit() } label: { Label("Edit", systemImage: "scissors") }
-                            .buttonStyle(.borderedProminent)
-                            .help("Trim, cut, remove silences, speed up")
-                        Button { onExport() } label: { Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left") }
-                            .help("Make a smaller copy or convert to MP4 / audio")
-                        ShareMenu(recording: recording)
-                        Spacer()
-                        Button { NSWorkspace.shared.activateFileViewerSelecting([recording.url]) } label: { Image(systemName: "folder") }
-                            .help("Show in Finder")
-                        Button { NSWorkspace.shared.open(recording.url) } label: { Image(systemName: "play.rectangle") }
-                            .help("Open in QuickTime Player")
-                        Button(role: .destructive) { onTrash() } label: { Image(systemName: "trash") }
-                            .help("Move to Trash")
+                    // Full labels when there's room; icons (with tooltips) when the panel is narrow.
+                    ViewThatFits(in: .horizontal) {
+                        actions(labels: true)
+                        actions(labels: false)
                     }
-                    .labelStyle(.titleAndIcon)
-                    .fixedSize(horizontal: false, vertical: true)
                     SharePreparingBar(recording: recording)
                     Picker("", selection: $tab) {
                         ForEach(Tab.allCases) { t in Text(label(t)).tag(t) }
@@ -318,6 +306,26 @@ struct RecordingDetailView: View {
             .frame(minHeight: 320)
         }
         .onDisappear { player.stop() }
+    }
+
+    private func actions(labels: Bool) -> some View {
+        HStack(spacing: 10) {
+            Button { onEdit() } label: { Label("Edit", systemImage: "scissors") }
+                .buttonStyle(.borderedProminent)
+                .help("Trim, cut, remove silences, speed up")
+            Button { onExport() } label: { Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left") }
+                .help("Make a smaller copy or convert to MP4 / audio")
+            ShareMenu(recording: recording, compact: !labels)
+            Spacer(minLength: 8)
+            Button { NSWorkspace.shared.activateFileViewerSelecting([recording.url]) } label: { Image(systemName: "folder") }
+                .help("Show in Finder")
+            Button { NSWorkspace.shared.open(recording.url) } label: { Image(systemName: "play.rectangle") }
+                .help("Open in QuickTime Player")
+            Button(role: .destructive) { onTrash() } label: { Image(systemName: "trash") }
+                .help("Move to Trash")
+        }
+        .labelStyle(AdaptiveLabelStyle(showTitle: labels))
+        .fixedSize(horizontal: labels, vertical: true)
     }
 
     private func label(_ t: Tab) -> String {
@@ -389,5 +397,12 @@ struct RenameSheet: View {
     private func save() {
         onSave(name)
         dismiss()
+    }
+}
+
+struct AdaptiveLabelStyle: LabelStyle {
+    let showTitle: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if showTitle { HStack(spacing: 5) { configuration.icon; configuration.title } } else { configuration.icon }
     }
 }

@@ -151,6 +151,19 @@ enum NotesAssembly {
         return out
     }
 
+    /// Yes/no answers to `count` numbered questions. Small models also write them all on one
+    /// line ("1| yes| no| yes") or echo the numbers first: then the answers are read in order.
+    static func yesNo(_ reply: String, count: Int) -> [Bool?] {
+        var out = [Bool?](repeating: nil, count: count)
+        for (n, text) in parseNumbered(reply) where (1...max(count, 1)).contains(n) {
+            let t = text.lowercased()
+            if t.hasPrefix("yes") { out[n - 1] = true } else if t.hasPrefix("no") { out[n - 1] = false }
+        }
+        let tokens = reply.lowercased().split { !$0.isLetter }.compactMap { $0 == "yes" ? true : $0 == "no" ? false : nil }
+        if out.contains(where: { $0 == nil }), tokens.count == count { return tokens.map { Optional($0) } }
+        return out
+    }
+
     static func words(_ s: String) -> [String] {
         s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
@@ -164,14 +177,45 @@ enum NotesAssembly {
         guard a > 0, b > 0 else { return false }
         if a <= 4 { guard b <= a + 4 else { return false } }
         else { guard b / a >= 0.45 && b / a <= 1.4 else { return false } }
-        let markers = Set(original.matches(of: /«A\d+»/).map { String($0.output) })
-        guard markers.allSatisfy({ edited.contains($0) }) else { return false }
+        // Exact invariants: the model may fix words, never meaning-bearing facts.
+        guard markers(original) == markers(edited),          // Arabic kept, same order, no copies
+              numbers(original) == numbers(edited),          // 5 mg must not become 50 mg
+              negations(original) == negations(edited) else { return false } // "not" can't vanish
         // Compare content words: "the", "so", "is" overlap by chance even between unrelated lines.
         let all = words(original).filter { !fillers.contains($0) }
         let content = all.filter { !stopwords.contains($0) }
         let wa = Set(content.count >= 3 ? content : all), wb = Set(words(edited))
         guard !wa.isEmpty else { return true }
         return Double(wa.intersection(wb).count) / Double(wa.count) >= 0.5
+    }
+
+    static func markers(_ s: String) -> [String] { s.matches(of: /«A\d+»/).map { String($0.output) } }
+
+    private static let numberWords: [String: Int] = [
+        "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+        "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+        "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+        "hundred": 100, "thousand": 1000, "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+    ]
+
+    /// The numbers in a line, digits and simple number words alike ("four" = "4", "1st" = "first").
+    static func numbers(_ s: String) -> [Double] {
+        var out: [Double] = []
+        for m in s.lowercased().matches(of: /\d+(?:[.,]\d+)?|[a-z]+/) {
+            let w = String(m.output)
+            if let d = Double(w.replacingOccurrences(of: ",", with: "")) { out.append(d) }
+            else if let n = numberWords[w] { out.append(Double(n)) }
+        }
+        return out.sorted()
+    }
+
+    static func negations(_ s: String) -> Int {
+        let t = s.lowercased().replacingOccurrences(of: "’", with: "'")
+        let words: Set<String> = ["not", "no", "never", "none", "nor", "neither", "nothing", "nobody", "without", "cannot",
+                                  // contractions as speech recognition often writes them, without the apostrophe
+                                  "dont", "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "cant", "couldnt", "wont",
+                                  "wouldnt", "shouldnt", "havent", "hasnt", "hadnt", "mustnt", "neednt", "aint"]
+        return t.split { !$0.isLetter && $0 != "'" }.reduce(0) { n, w in n + ((words.contains(String(w)) || w.hasSuffix("n't")) ? 1 : 0) }
     }
 
     /// Hides Arabic-script phrases inside a mostly-English line behind «A1» markers (the model
@@ -265,10 +309,17 @@ enum NotesAssembly {
     }
 
     /// The student's own title wins, unless the recording just has the automatic name.
-    static func title(recording: String, suggested: String) -> String {
-        // The automatic name, or a file-style name like "Usul_Shashi_Qiyas".
+    static func title(recording: String, suggested: String, topic: String = "") -> String {
+        // The automatic name, or a file-style name like "Week_3_Biology".
         let generic = recording.isEmpty || recording.hasPrefix("Recording ") || (recording.contains("_") && !recording.contains(" "))
-        return generic && !suggested.trimmingCharacters(in: .whitespaces).isEmpty ? suggested : recording
+        let strip = CharacterSet(charactersIn: "\"'“”# ").union(.whitespaces)
+        let key = { (x: String) in x.lowercased().filter { $0.isLetter || $0.isNumber } }
+        var s = suggested.trimmingCharacters(in: strip)
+        // The model may just repeat the file name ("Lecture notes for Week_3_Biology"): use the topic then.
+        if s.isEmpty || s.contains("_") || (!key(recording).isEmpty && key(s).contains(key(recording))) { s = topic.trimmingCharacters(in: strip) }
+        guard generic, !s.isEmpty else { return recording }
+        // The model sometimes writes "lecture on fiqh": start it with a capital, keep the rest as written.
+        return s.prefix(1).uppercased() + s.dropFirst()
     }
 
     /// Removes spoken fillers but keeps the sentence's punctuation: "so, um, to" → "so, to".
@@ -516,6 +567,17 @@ enum NotesText {
         return .init(kind: kind, title: first(d, "DIAGRAM TITLE"), columns: list(d["COLUMNS"] ?? []), items: items)
     }
 
+    /// Items that are questions but got no answer in `questions(_:)`.
+    static func unansweredQuestions(_ items: [String], answered: [ClassNotes.QA]) -> [String] {
+        let have = Set(answered.map { $0.question.lowercased() })
+        return items.compactMap { it -> String? in
+            var q = it
+            if q.uppercased().hasPrefix("Q:") { q = String(q.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
+            guard q.hasSuffix("?"), !q.contains("=>"), !have.contains(q.lowercased()) else { return nil }
+            return q
+        }
+    }
+
     /// "question => answer" or Q:/A: pairs.
     static func questions(_ items: [String]) -> [ClassNotes.QA] {
         var out: [ClassNotes.QA] = []
@@ -626,8 +688,8 @@ private struct Pipeline {
         progress(.finishing)
         let glossary = NotesAssembly.dedupe(sections.flatMap(\.definitions))
         return ClassNotes(
-            title: NotesAssembly.title(recording: title, suggested: profile.title), subject: profile.subject, topic: profile.topic,
-            overview: profile.overview, createdAt: Date(), model: NotesEngine.modelName, duration: duration,
+            title: NotesAssembly.title(recording: title, suggested: profile.title, topic: profile.topic), subject: profile.subject, topic: profile.topic,
+            overview: wrap.overview.isEmpty ? profile.overview : wrap.overview, createdAt: Date(), model: NotesEngine.modelName, duration: duration,
             sections: sections, takeaways: wrap.takeaways, glossary: glossary, reviewQuestions: wrap.questions,
             transcript: lines.map { .init(start: $0.start, text: $0.text, rtl: TextScript.isRightToLeft($0.text)) },
             stats: NotesAssembly.stats(lines: lines, duration: duration, activity: activity))
@@ -651,8 +713,7 @@ private struct Pipeline {
             let text = r.map { NotesAssembly.readable(lines[$0]) }.joined(separator: " ")
             guard let reply = try await ask(maxTokens: 260, instructions: """
                 You read raw lecture transcripts made by speech recognition, which mishears unusual words and names.
-                Speech recognition turns unfamiliar terms into wrong English words (for example in an Islamic studies
-                class "voodoo" is really "wudu"; in biology "my toe sis" is "mitosis").
+                Speech recognition turns unfamiliar terms into similar-sounding English words or odd spellings.
                 Work out what is really being taught. Answer in exactly this format:
                 SUMMARY: two or three sentences on what this part teaches
                 TERMS: up to 8 key terms, names and titles, in their correct standard spelling, separated by semicolons
@@ -683,10 +744,29 @@ private struct Pipeline {
             profile = Profile(subject: NotesText.first(d, "SUBJECT"), topic: NotesText.first(d, "TOPIC"), title: NotesText.first(d, "TITLE"),
                               overview: d["OVERVIEW"]?.joined(separator: " ") ?? "")
         }
+        let source = lines.map(\.text).joined(separator: " ")
+        var seenTerm = Set<String>()
+        let grounded = terms.filter { source.range(of: $0, options: .caseInsensitive) != nil && seenTerm.insert($0.lowercased()).inserted }
+        if !profile.subject.isEmpty, !grounded.isEmpty {
+            // Once the subject is known the model can recognise its own vocabulary in a misspelling
+            // ("Kawai" in a fiqh class is qawāʿid); a part read on its own rarely gives it that.
+            let about = profile.topic.isEmpty ? profile.subject : "\(profile.subject) (\(profile.topic))"
+            if let reply = try await ask(maxTokens: 40 + 14 * min(grounded.count, 30), instructions: """
+                These words were written by speech recognition during a class on \(about). It spells unfamiliar terms of the subject
+                as similar-sounding English words or odd spellings. For each word that is really a misspelled term of the subject,
+                give the term in its usual English spelling. Leave out words that are already right.
+                Answer one per line as: number| the correct term, or number| same
+                """, prompt: grounded.prefix(30).enumerated().map { "\($0 + 1)| \($1)" }.joined(separator: "\n")) {
+                let pairs = NotesAssembly.parseNumbered(reply).sorted { $0.key < $1.key }.compactMap { n, meant -> String? in
+                    n >= 1 && n <= min(grounded.count, 30) && !NotesText.isNone(meant) && meant.lowercased() != "same" ? "\(grounded[n - 1]) => \(meant)" : nil
+                }
+                for c in NotesAssembly.candidateCorrections(pairs, in: source) where !candidates.contains(where: { $0.heard.lowercased() == c.heard.lowercased() }) {
+                    candidates.append(c)
+                }
+            }
+        }
         profile.corrections = try await verify(candidates, lines: lines, profile: profile)
         // Spelling hints for the clean-up: verified corrections, and terms that really occur.
-        let source = lines.map(\.text).joined(separator: " ")
-        let grounded = terms.filter { source.range(of: $0, options: .caseInsensitive) != nil }
         var seen = Set<String>()
         profile.terms = (profile.corrections.map(\.meant) + grounded).filter { seen.insert($0.lowercased()).inserted }.prefix(20).map { $0 }
         NotesEngine.log("corrections kept: \(profile.corrections.map { "\($0.heard)→\($0.meant)" }) of \(candidates.count)")
@@ -707,9 +787,7 @@ private struct Pipeline {
                 For each numbered suggestion, decide whether the suggested words are really what the teacher said in that sentence
                 (a misheard word sounds like the real one). Answer each as: number| yes or no
                 """, prompt: numbered) else { continue }
-            for (n, answer) in NotesAssembly.parseNumbered(reply) where answer.lowercased().hasPrefix("yes") && n >= 1 && n <= batch.count {
-                kept.append(batch[n - 1])
-            }
+            for (c, ok) in zip(batch, NotesAssembly.yesNo(reply, count: batch.count)) where ok == true { kept.append(c) }
         }
         return kept
     }
@@ -728,6 +806,7 @@ private struct Pipeline {
             // runaway, repeating reply in seconds instead of letting it fill the context window.
             let cap = Int(Double(NotesAssembly.estimateTokens(prompt)) * 1.35 * outputShare) + 60
             let reply = try await withRetry { try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.2, maximumResponseTokens: cap)) }
+            if ProcessInfo.processInfo.environment["CR_NOTES_REPLIES"] != nil { NotesEngine.log("edit reply:\n\(reply.content)") }
             var answers: [Int: String] = [:]
             for (n, text) in NotesAssembly.parseNumbered(reply.content) { if let i = index[n] { answers[i] = text } }
             return answers
@@ -819,23 +898,38 @@ private struct Pipeline {
                      visual: NotesAssembly.validVisual(NotesText.visual(d)).flatMap { NotesAssembly.groundedVisual($0, in: source) })
     }
 
-    private func wrapUp(_ sections: [ClassNotes.Section], profile: Profile) async -> (takeaways: [String], questions: [ClassNotes.QA]) {
+    private func wrapUp(_ sections: [ClassNotes.Section], profile: Profile) async -> (overview: String, takeaways: [String], questions: [ClassNotes.QA]) {
         var body = ""
         for s in sections {
             let part = "## \(s.heading)\n\(s.summary)\n" + s.points.map { "- \($0)" }.joined(separator: "\n") + "\n"
             if NotesAssembly.estimateTokens(body + part) > 2_200 { break }
             body += part
         }
-        let reply = try? await ask(maxTokens: 900, instructions: """
-            You help students study. Class: \(profile.subject) — \(profile.topic). Use only the notes given.
+        let instructions = "You help students study. Class: \(profile.subject) — \(profile.topic). Use only the notes given."
+        let reply = try? await ask(maxTokens: 1_000, instructions: instructions + """
+
             Answer in exactly this format:
+            OVERVIEW: three or four sentences describing the whole class for a student who missed it
             TAKEAWAYS:
             - one of the most important takeaways of the whole class (4 to 7)
             QUESTIONS:
             - a review question that tests understanding => its short, correct answer (4 to 8)
             """, prompt: "Notes from the class:\n\n\(body)")
-        let d = NotesText.sections((reply ?? nil) ?? "", keys: ["TAKEAWAYS", "QUESTIONS"])
-        return (Array((d["TAKEAWAYS"] ?? []).prefix(7)), Array(NotesText.questions(d["QUESTIONS"] ?? []).prefix(8)))
+        let d = NotesText.sections((reply ?? nil) ?? "", keys: ["OVERVIEW", "TAKEAWAYS", "QUESTIONS", "KEY TAKEAWAYS", "REVIEW QUESTIONS"])
+        let items = (d["QUESTIONS"] ?? []) + (d["REVIEW QUESTIONS"] ?? [])
+        var questions = NotesText.questions(items)
+        // Questions that came back without answers get answered in a second, short call.
+        let open = NotesText.unansweredQuestions(items, answered: questions)
+        if !open.isEmpty, questions.count < 4 {
+            let numbered = open.prefix(8).enumerated().map { "\($0.offset + 1)| \($0.element)" }.joined(separator: "\n")
+            if let r = try? await ask(maxTokens: 500, instructions: instructions + "\nAnswer each numbered question in one short, correct sentence, exactly as: number| answer",
+                                      prompt: "Notes:\n\(body)\n\nQuestions:\n\(numbered)") {
+                let answers = NotesAssembly.parseNumbered(r ?? "")
+                for (i, q) in open.prefix(8).enumerated() { if let a = answers[i + 1] { questions.append(.init(question: q, answer: a)) } }
+            }
+        }
+        let takeaways = (d["TAKEAWAYS"] ?? []) + (d["KEY TAKEAWAYS"] ?? [])
+        return (d["OVERVIEW"]?.joined(separator: " ") ?? "", Array(takeaways.prefix(7)), Array(questions.prefix(8)))
     }
 
     // MARK: Model calls
@@ -948,6 +1042,19 @@ final class NotesCenter {
             self?.pump()
         }
         current = (url, task)
+    }
+
+    @ObservationIgnored private var cleanedCache: [URL: (stamp: Date, transcript: Transcript)] = [:]
+
+    /// The cleaned-up transcript from the notes, built once per notes file (the transcript tab asks 4× a second).
+    func cleanedTranscript(for url: URL, like raw: Transcript) -> Transcript? {
+        guard let n = notes(for: url), let stamp = cache[url]?.stamp else { return nil }
+        if let c = cleanedCache[url], c.stamp == stamp { return c.transcript }
+        var segs = n.transcript.map { TranscriptSegment(start: $0.start, end: $0.start, text: $0.text) }
+        for i in segs.indices { segs[i].end = i + 1 < segs.count ? segs[i + 1].start : max(n.duration, segs[i].start + 5) }
+        let t = Transcript(title: raw.title, language: raw.language, createdAt: n.createdAt, segments: segs)
+        cleanedCache[url] = (stamp, t)
+        return t
     }
 
     func notes(for url: URL) -> ClassNotes? {

@@ -245,17 +245,23 @@ enum EditRenderer {
     /// Speed change → hardware re-encode with pitch-corrected audio.
     static func render(source url: URL, plan: EditPlan, destination: URL,
                        progress: (@Sendable (Double) -> Void)? = nil) async throws {
+        try SafeOutput.validate(destination: destination, source: url)
         let source = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let comp = try await composition(source: source, plan: plan)
         let hasVideo = !(try await source.loadTracks(withMediaType: .video)).isEmpty
         let ext = destination.pathExtension.lowercased()
         let fileType: AVFileType = ext == "mp4" ? .mp4 : (ext == "m4a" ? .m4a : .mov)
-        try? FileManager.default.removeItem(at: destination)
-
         if plan.speed == 1 {
-            guard let session = AVAssetExportSession(asset: comp, presetName: hasVideo ? AVAssetExportPresetPassthrough : AVAssetExportPresetAppleM4A) else {
-                throw RenderError.exportFailed("export session unavailable")
+            // Passthrough copies the compressed samples; audio-only can also go through the M4A preset.
+            // Ask each preset first: setting an unsupported container raises an Objective-C exception.
+            var chosen: AVAssetExportSession?
+            for preset in hasVideo ? [AVAssetExportPresetPassthrough] : [AVAssetExportPresetPassthrough, AVAssetExportPresetAppleM4A] {
+                if let s = AVAssetExportSession(asset: comp, presetName: preset), await s.compatibleFileTypes.contains(fileType) { chosen = s; break }
             }
+            guard let session = chosen else {
+                throw RenderError.exportFailed("This recording can't be saved as .\(ext). Try .\(hasVideo ? "mov" : "m4a").")
+            }
+            let temp = SafeOutput.temporary(for: destination)
             let monitor = Task {
                 for await state in session.states(updateInterval: 0.1) {
                     if case .exporting(let p) = state { progress?(p.fractionCompleted) }
@@ -263,8 +269,10 @@ enum EditRenderer {
             }
             defer { monitor.cancel() }
             do {
-                try await session.export(to: destination, as: fileType)
+                try await session.export(to: temp, as: fileType)
+                try SafeOutput.commit(temp, to: destination)
             } catch {
+                try? FileManager.default.removeItem(at: temp)
                 throw RenderError.exportFailed(error.localizedDescription)
             }
             progress?(1)

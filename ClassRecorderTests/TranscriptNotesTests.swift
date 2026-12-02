@@ -286,6 +286,10 @@ final class NotesAssemblyTests: XCTestCase {
 
         let qa = NotesText.questions(["What is niyyah? => The intention.", "Q: What is wudu?", "A: Ablution.", "Why face the qiblah?", "Because it is commanded."])
         XCTAssertEqual(qa.map(\.answer), ["The intention.", "Ablution.", "Because it is commanded."])
+        let bare = ["What is the role of chlorophyll?", "What is released when water is split?"]
+        XCTAssertTrue(NotesText.questions(bare).isEmpty)
+        XCTAssertEqual(NotesText.unansweredQuestions(bare, answered: []), bare)
+        XCTAssertEqual(NotesText.unansweredQuestions(["What is wudu? => Ablution."], answered: NotesText.questions(["What is wudu? => Ablution."])), [])
     }
 
     func testFillersAndSoundAlike() {
@@ -312,7 +316,7 @@ final class NotesAssemblyTests: XCTestCase {
         XCTAssertTrue(NotesAssembly.plausibleTopicStarts([11, 18, 26], lineCount: 40))
         XCTAssertFalse(NotesAssembly.plausibleTopicStarts(Array(stride(from: 152, through: 215, by: 3)), lineCount: 80))
         XCTAssertFalse(NotesAssembly.plausibleTopicStarts([1, 2, 3, 4, 5, 6, 7, 8, 9], lineCount: 20))
-        XCTAssertEqual(NotesAssembly.title(recording: "Usul_Shashi_Qiyas", suggested: "Qiyas in Usul al-Shashi"), "Qiyas in Usul al-Shashi")
+        XCTAssertEqual(NotesAssembly.title(recording: "Week_3_Biology", suggested: "How Cells Make Energy"), "How Cells Make Energy")
     }
 
     func testTopicSections() {
@@ -376,12 +380,35 @@ final class NotesAssemblyTests: XCTestCase {
         try TranscriptFile.save(TranscriptFormatTests().sample(), for: a)
         try NotesFile.save(notes(), for: a)
         XCTAssertTrue(TranscriptFile.exists(for: a) && NotesFile.exists(for: a))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Class A.notes.md").path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent(".classrecorder/Class A.notes.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Class A.mov.notes.md").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent(".classrecorder/Class A.mov.notes.json").path))
         Sidecars.move(from: a, to: b)
         XCTAssertFalse(TranscriptFile.exists(for: a) || NotesFile.exists(for: a))
         XCTAssertTrue(TranscriptFile.exists(for: b) && NotesFile.exists(for: b))
         XCTAssertEqual(NotesFile.load(for: b)?.title, "Conditions of Prayer <1>")
+    }
+}
+
+final class TitleTests: XCTestCase {
+    func testSuggestedTitleStartsWithCapital() {
+        XCTAssertEqual(NotesAssembly.title(recording: "Week_3_Biology", suggested: "\"lecture on fiqh\""), "Lecture on fiqh")
+        XCTAssertEqual(NotesAssembly.title(recording: "Week 3 Physics", suggested: "x"), "Week 3 Physics")
+        XCTAssertEqual(NotesAssembly.title(recording: "Recording 2026-12-02", suggested: "  "), "Recording 2026-12-02")
+        XCTAssertEqual(NotesAssembly.title(recording: "Week_3_Biology", suggested: "Lecture notes for \"Week_3_Biology\"", topic: "Cell respiration"), "Cell respiration")
+        XCTAssertEqual(NotesAssembly.title(recording: "Recording 2026-12-02 10.00", suggested: "", topic: "cell division"), "Cell division")
+    }
+
+    func testYesNoAnswersInAnyLayout() {
+        XCTAssertEqual(NotesAssembly.yesNo("1| yes\n2| no\n3| Yes, it is", count: 3), [true, false, true])
+        // the real reply that once discarded every correction
+        XCTAssertEqual(NotesAssembly.yesNo("1| 2| 3| 4| 5|\n\n1| yes| no| no| no| yes", count: 5), [true, false, false, false, true])
+        XCTAssertEqual(NotesAssembly.yesNo("1| yes", count: 2), [true, nil], "a missing answer is not a yes")
+    }
+
+    func testSubjectTermCorrectionsSoundAlike() {
+        let src = "the Kawai of the Majedla say this"
+        let c = NotesAssembly.candidateCorrections(["Kawai => qawa'id", "Majedla => Majalla", "say => Quran"], in: src)
+        XCTAssertEqual(c.map(\.meant), ["qawa'id", "Majalla"], "a fix must sound like what was heard")
     }
 }
 
@@ -452,7 +479,8 @@ final class LiveSpeechTests: XCTestCase {
             try? Self.say(c.0, voice: c.1, to: u)
             return u
         }
-        guard clips.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { throw XCTSkip("Arabic voice not installed") }
+        // A voice that renders no audio (Siri voices, sandboxes) leaves empty files: skip, don't crash joining them.
+        guard clips.allSatisfy({ ((try? AVAudioFile(forReading: $0).length) ?? 0) > 11_025 }) else { throw XCTSkip("A voice produced no audio") }
         let url = dir.appendingPathComponent("mixed.caf")
         try Self.join(clips, to: url)
         let t: Transcript
@@ -493,4 +521,5 @@ final class LiveSpeechTests: XCTestCase {
         XCTAssertTrue(data.starts(with: Data("%PDF".utf8)))
         XCTAssertGreaterThan(data.count, 10_000)
     }
+
 }

@@ -123,7 +123,7 @@ enum Automation {
             let folder = (args["folder"] as? String).map { URL(fileURLWithPath: $0) } ?? recordingsFolder()
             let (items, _) = await RecordingLibrary.scan(folder: folder, cache: [:])
             let sorted = items.sorted { $0.createdAt > $1.createdAt }
-            let limit = (args["limit"] as? Int) ?? sorted.count
+            let limit = max(0, (args["limit"] as? Int) ?? sorted.count)
             return ["ok": true, "folder": folder.path, "count": sorted.count, "recordings": sorted.prefix(limit).map(describe)]
 
         case "analyze":
@@ -180,7 +180,9 @@ enum Automation {
             if let out = args["output"] as? String { dest = URL(fileURLWithPath: (out as NSString).expandingTildeInPath) }
             else if replace { dest = folder.appendingPathComponent(".edit-\(UUID().uuidString.prefix(6)).\(url.pathExtension)") }
             else { dest = FileNaming.uniqueURL(in: folder, base: url.deletingPathExtension().lastPathComponent + " (edited)", ext: url.pathExtension) }
+            if args["output"] != nil, let problem = outputProblem(dest, source: url) { return error(problem) }
             let started = Date()
+            let existedBefore = FileManager.default.fileExists(atPath: dest.path)
             do {
                 try await EditRenderer.render(source: url, plan: plan, destination: dest)
                 var final = dest
@@ -195,7 +197,8 @@ enum Automation {
                         "speed": plan.speed, "render_seconds": (Date().timeIntervalSince(started) * 100).rounded() / 100,
                         "reencoded": plan.speed != 1]
             } catch {
-                try? FileManager.default.removeItem(at: dest)
+                // Only ever clean up a file this command created.
+                if !existedBefore { try? FileManager.default.removeItem(at: dest) }
                 return self.error(error.localizedDescription)
             }
 
@@ -205,12 +208,12 @@ enum Automation {
             guard let preset = ExportPreset(rawValue: presetName), preset != .custom else {
                 return error("Unknown preset. Use one of: \(ExportPreset.allCases.filter { $0 != .custom }.map(\.rawValue).joined(separator: ", ")).")
             }
-            let (items, _) = await RecordingLibrary.scan(folder: url.deletingLastPathComponent(), cache: [:])
-            guard let rec = items.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) else { return error("Can't read \(url.path).") }
+            guard let rec = await scanOne(url) else { return error("Can't read \(url.path).") }
             guard preset.isAvailable(for: rec) else { return error("Preset \(presetName) doesn't apply to this recording.") }
             let plan = ExportPlan.make(preset, custom: CustomExport(), recording: rec)
             let dest = (args["output"] as? String).map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
                 ?? FileNaming.uniqueURL(in: url.deletingLastPathComponent(), base: "\(rec.title) (\(plan.suffix))", ext: plan.fileExtension)
+            if args["output"] != nil, let problem = outputProblem(dest, source: url) { return error(problem) }
             let started = Date()
             do {
                 try await MediaTranscoder().run(source: url, destination: dest, options: plan.options)
@@ -291,7 +294,7 @@ enum Automation {
             }
             if let n = NotesFile.load(for: url) {
                 j["notes_title"] = n.title; j["notes_subject"] = n.subject; j["notes_topic"] = n.topic; j["notes_overview"] = n.overview
-                j["notes_sections"] = n.sections.map { ["heading": $0.heading, "start": NotesRenderer.clock($0.start), "start_seconds": Int($0.start)] }
+                j["notes_sections"] = n.sections.map { ["heading": $0.heading, "start": NotesRenderer.clock($0.start), "start_seconds": TranscriptFile.safeSeconds($0.start)] }
             }
             return j
 
@@ -299,13 +302,13 @@ enum Automation {
             guard let q = (args["query"] as? String)?.trimmingCharacters(in: .whitespaces), !q.isEmpty else { return error("Give a query.") }
             let folder = (args["folder"] as? String).map { URL(fileURLWithPath: $0) } ?? recordingsFolder()
             let (items, _) = await RecordingLibrary.scan(folder: folder, cache: [:])
-            let limit = (args["limit"] as? Int) ?? 20
+            let limit = max(1, (args["limit"] as? Int) ?? 20)
             var results: [JSON] = []
             for rec in items.sorted(by: { $0.createdAt > $1.createdAt }) {
                 var hits: [JSON] = []
                 if let t = TranscriptFile.load(for: rec.url) {
                     for seg in t.segments where seg.text.localizedCaseInsensitiveContains(q) {
-                        hits.append(["time": NotesRenderer.clock(seg.start), "seconds": Int(seg.start), "text": seg.text])
+                        hits.append(["time": NotesRenderer.clock(seg.start), "seconds": TranscriptFile.safeSeconds(seg.start), "text": seg.text])
                         if hits.count >= 5 { break }
                     }
                 }
@@ -371,9 +374,24 @@ enum Automation {
         }
     }
 
-    private static func scanOne(_ url: URL) async -> Recording? {
-        let (items, _) = await RecordingLibrary.scan(folder: url.deletingLastPathComponent(), cache: [:])
-        return items.first { $0.url.standardizedFileURL == url.standardizedFileURL }
+    /// An explicit --output must be a new file: never a folder, never the source, never something that exists.
+    static func outputProblem(_ dest: URL, source: URL) -> String? {
+        do { try SafeOutput.validate(destination: dest, source: source) } catch { return error.localizedDescription }
+        if FileManager.default.fileExists(atPath: dest.path) {
+            return "“\(dest.lastPathComponent)” already exists. Choose a new name; nothing was changed."
+        }
+        return nil
+    }
+
+    /// Reads the one file asked for (following a symlink), without scanning its folder.
+    static func scanOne(_ url: URL) async -> Recording? {
+        let real = url.resolvingSymlinksInPath()
+        guard let v = try? real.resourceValues(forKeys: [.fileSizeKey, .creationDateKey, .contentModificationDateKey, .isRegularFileKey]),
+              v.isRegularFile == true, let info = await MediaInfo.read(real) else { return nil }
+        return Recording(url: url, title: url.deletingPathExtension().lastPathComponent, createdAt: v.creationDate ?? v.contentModificationDate ?? Date(),
+                         size: Int64(v.fileSize ?? 0), duration: info.duration, width: info.width, height: info.height, videoCodec: info.codec,
+                         frameRate: info.frameRate, audioTracks: info.audioTracks, bitrate: info.bitrate,
+                         hasTranscript: TranscriptFile.exists(for: url), hasNotes: NotesFile.exists(for: url))
     }
 
     private static func fileArg(_ args: JSON) -> URL? {

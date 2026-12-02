@@ -144,63 +144,64 @@ enum CLI {
     }
 
     /// Turns `--flag value` arguments into the JSON the commands take.
+    static let switches: [String: (String, Bool)] = [
+        "--no-mic": ("mic", false), "--mic": ("mic", true), "--no-system-audio": ("system_audio", false),
+        "--system-audio": ("system_audio", true), "--separate-tracks": ("mix_audio", false), "--no-cursor": ("cursor", false),
+        "--highlight-clicks": ("highlight_clicks", true), "--remove-silence": ("remove_silence", true), "--replace": ("replace", true),
+        "--make": ("make", true), "--no-transcript": ("include_transcript", false), "--json": ("json", true), "--confirm": ("confirm", true),
+    ]
+    static let strings: [String: String] = [
+        "--mode": "mode", "--title": "title", "--resolution": "resolution", "--codec": "codec", "--quality": "quality",
+        "--format": "format", "--mic-id": "microphone_id", "--camera-id": "camera_id", "--folder": "folder", "--trim": "trim",
+        "--output": "output", "-o": "output", "--preset": "preset", "--language": "language", "--also": "also", "--pdf": "pdf",
+        "--query": "query", "-q": "query", "--name": "name", "--tab": "tab", "--what": "what", "--heard": "heard",
+        "--meant": "meant", "--remove": "remove",
+    ]
+    static let integers: [String: String] = [
+        "--fps": "fps", "--countdown": "countdown", "--auto-stop": "auto_stop_minutes", "--display": "display_id",
+        "--window": "window_id", "--limit": "limit",
+    ]
+    static let decimals: [String: String] = ["--silence-threshold": "silence_threshold_db", "--min-silence": "min_silence_seconds", "--speed": "speed"]
+
+    /// Turns `--flag value` arguments into the JSON the commands take. Strict: a missing or
+    /// malformed value, or a second path, is an error rather than a silently different command.
     static func parse(_ command: String, _ args: [String]) -> (Automation.JSON, String?) {
         var json: Automation.JSON = [:]
         var cuts: [String] = []
         var i = 0
-        func value() -> String? { i += 1; return i < args.count ? args[i] : nil }
+        func value(_ opt: String) -> (String?, String?) {
+            i += 1
+            guard i < args.count else { return (nil, "\(opt) needs a value.") }
+            let v = args[i]
+            // "--other" is an option, not a value; "-12" (a negative number) is a value.
+            if v.hasPrefix("--") || (v.hasPrefix("-") && Double(v) == nil && v.count > 1) { return (nil, "\(opt) needs a value.") }
+            return (v, nil)
+        }
         while i < args.count {
             let a = args[i]
-            switch a {
-            case "--mode": json["mode"] = value()
-            case "--title": json["title"] = value()
-            case "--no-mic": json["mic"] = false
-            case "--mic": json["mic"] = true
-            case "--no-system-audio": json["system_audio"] = false
-            case "--system-audio": json["system_audio"] = true
-            case "--separate-tracks": json["mix_audio"] = false
-            case "--resolution": json["resolution"] = value()
-            case "--fps": json["fps"] = value().flatMap { Int($0) }
-            case "--codec": json["codec"] = value()
-            case "--quality": json["quality"] = value()
-            case "--format": json["format"] = value()
-            case "--countdown": json["countdown"] = value().flatMap { Int($0) }
-            case "--auto-stop": json["auto_stop_minutes"] = value().flatMap { Int($0) }
-            case "--display": json["display_id"] = value().flatMap { Int($0) }
-            case "--window": json["window_id"] = value().flatMap { Int($0) }
-            case "--mic-id": json["microphone_id"] = value()
-            case "--camera-id": json["camera_id"] = value()
-            case "--no-cursor": json["cursor"] = false
-            case "--highlight-clicks": json["highlight_clicks"] = true
-            case "--limit": json["limit"] = value().flatMap { Int($0) }
-            case "--folder": json["folder"] = value()
-            case "--trim": json["trim"] = value()
-            case "--cut": if let v = value() { cuts.append(v) }
-            case "--remove-silence": json["remove_silence"] = true
-            case "--silence-threshold": json["silence_threshold_db"] = value().flatMap { Double($0) }
-            case "--min-silence": json["min_silence_seconds"] = value().flatMap { Double($0) }
-            case "--speed": json["speed"] = value().flatMap { Double($0) }
-            case "--output", "-o": json["output"] = value()
-            case "--replace": json["replace"] = true
-            case "--preset": json["preset"] = value()
-            case "--language": json["language"] = value()
-            case "--also": json["also"] = value()
-            case "--format": json["format"] = value()
-            case "--make": json["make"] = true
-            case "--pdf": json["pdf"] = value()
-            case "--no-transcript": json["include_transcript"] = false
-            case "--json": json["json"] = true
-            case "--query", "-q": json["query"] = value()
-            case "--name": json["name"] = value()
-            case "--confirm": json["confirm"] = true
-            case "--tab": json["tab"] = value()
-            case "--what": json["what"] = value()
-            case "--heard": json["heard"] = value()
-            case "--meant": json["meant"] = value()
-            case "--remove": json["remove"] = value()
-            default:
-                if a.hasPrefix("-") { return ([:], "Unknown option \(a). Run `classrecorder help`.") }
-                if command == "open" { json["section"] = a } else { json["path"] = a }
+            if let (key, b) = switches[a] {
+                json[key] = b
+            } else if let key = strings[a] {
+                let (v, problem) = value(a); if let problem { return ([:], problem) }
+                json[key] = v
+            } else if let key = integers[a] {
+                let (v, problem) = value(a); if let problem { return ([:], problem) }
+                guard let n = v.flatMap({ Int($0) }) else { return ([:], "\(a) needs a whole number, not “\(v ?? "")”.") }
+                json[key] = n
+            } else if let key = decimals[a] {
+                let (v, problem) = value(a); if let problem { return ([:], problem) }
+                guard let d = v.flatMap({ Double($0) }), d.isFinite else { return ([:], "\(a) needs a number, not “\(v ?? "")”.") }
+                json[key] = d
+            } else if a == "--cut" {
+                let (v, problem) = value(a); if let problem { return ([:], problem) }
+                cuts.append(v!)
+            } else if a.hasPrefix("-") {
+                return ([:], "Unknown option \(a). Run `classrecorder help`.")
+            } else if command == "open" {
+                json["section"] = a
+            } else {
+                if json["path"] != nil { return ([:], "Unexpected extra argument “\(a)”. Put paths with spaces in quotes.") }
+                json["path"] = a
             }
             i += 1
         }
@@ -272,7 +273,7 @@ final class MCPServer {
         Tool(name: "get_status", command: "status", description: "Current state (idle, countdown, recording, paused, saving), elapsed time, file size and the last saved file.", schema: object([:])),
         Tool(name: "list_devices", command: "devices", description: "Cameras, microphones, displays and windows that can be recorded, with ids.", schema: object([:])),
         Tool(name: "list_recordings", command: "list", description: "Saved recordings, newest first: path, title, date, duration, size, resolution.",
-             schema: object(["limit": prop("integer", "Maximum number to return")])),
+             schema: object(["limit": ["type": "integer", "minimum": 0, "description": "Maximum number to return"]])),
         Tool(name: "analyze_silence", command: "analyze", description: "Find silent stretches in a recording (fast; reads audio only).",
              schema: object(["path": prop("string", "Recording file path"),
                              "silence_threshold_db": prop("number", "Quieter than this counts as silence (default: automatic)"),
@@ -294,7 +295,7 @@ final class MCPServer {
                                             enumValues: ["compatible1080", "smallHEVC1080", "small720", "tiny540", "audioOnly", "mp4Copy"]),
                              "output": prop("string", "Where to save")], required: ["path"])),
         Tool(name: "transcribe_recording", command: "transcribe",
-             description: "Transcribe a recording on this Mac (Apple speech recognition, nothing uploaded). Saves '<name>.transcript.txt' with a timestamp on every line. Optionally also listens for a second language such as Arabic quotations, written in Arabic script.",
+             description: "Transcribe a recording on this Mac (Apple speech recognition, nothing uploaded). Saves '<file>.transcript.txt' (e.g. 'Biology.mov.transcript.txt') with a timestamp on every line. Optionally also listens for a second language such as Arabic quotations, written in Arabic script.",
              schema: object(["path": prop("string", "Recording file path"),
                              "language": prop("string", "Main language, BCP-47 such as en-US (default: app setting or the Mac's language)"),
                              "also": prop("string", "Second language to pick up inside the lecture, e.g. ar-SA (default: app setting)")], required: ["path"])),
@@ -315,7 +316,7 @@ final class MCPServer {
         Tool(name: "search_recordings", command: "search",
              description: "Find recordings by title or by what was said in class (searches every transcript). Returns matching lines with timestamps.",
              schema: object(["query": prop("string", "Words to look for, e.g. 'Calvin cycle' or 'qiyas'"),
-                             "limit": prop("integer", "Maximum recordings to return (default 20)")], required: ["query"])),
+                             "limit": ["type": "integer", "minimum": 1, "description": "Maximum recordings to return (default 20)"]], required: ["query"])),
         Tool(name: "get_class_notes", command: "notes",
              description: "Read existing class notes without regenerating (fast). Use make_class_notes to create them.",
              schema: object(["path": prop("string", "Recording file path"),
@@ -372,7 +373,11 @@ final class MCPServer {
             while let nl = buffer.firstIndex(of: 0x0A) {
                 let line = buffer[buffer.startIndex..<nl]
                 buffer.removeSubrange(buffer.startIndex...nl)
-                guard !line.isEmpty, let msg = (try? JSONSerialization.jsonObject(with: line)) as? Automation.JSON else { continue }
+                guard !line.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) else { continue }
+                guard let msg = (try? JSONSerialization.jsonObject(with: line)) as? Automation.JSON else {
+                    send(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32700, "message": "Parse error: not a JSON object"]])
+                    continue
+                }
                 if let reply = await handle(msg) { send(reply) }
             }
         }
@@ -386,13 +391,18 @@ final class MCPServer {
 
     func handle(_ msg: Automation.JSON) async -> Automation.JSON? {
         let id = msg["id"]
-        let method = msg["method"] as? String ?? ""
+        guard msg["jsonrpc"] as? String == "2.0", let method = msg["method"] as? String else {
+            return ["jsonrpc": "2.0", "id": id ?? NSNull(), "error": ["code": -32600, "message": "Invalid request: needs jsonrpc \"2.0\" and a method"]]
+        }
         let params = msg["params"] as? Automation.JSON ?? [:]
         guard let id else { return nil } // notification
         func ok(_ result: Automation.JSON) -> Automation.JSON { ["jsonrpc": "2.0", "id": id, "result": result] }
         switch method {
         case "initialize":
-            let version = (params["protocolVersion"] as? String) ?? "2025-06-18"
+            // Answer with the requested version only if supported; otherwise our latest.
+            let supported = ["2025-06-18", "2025-03-26", "2024-11-05"]
+            let requested = params["protocolVersion"] as? String ?? ""
+            let version = supported.contains(requested) ? requested : supported[0]
             return ok(["protocolVersion": version, "capabilities": ["tools": [:], "resources": [:], "prompts": [:]],
                        "serverInfo": ["name": "classrecorder", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"],
                        "instructions": """

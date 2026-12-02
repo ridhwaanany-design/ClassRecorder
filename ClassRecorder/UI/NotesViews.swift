@@ -53,14 +53,18 @@ struct TranscriptTab: View {
     @State private var search = ""
     @State private var follow = true
     @State private var fixing = false
+    @AppStorage("transcriptShowsCleaned") private var showCleaned = true
 
     var body: some View {
         let center = app.transcripts
         let _ = center.revision
         if let s = center.status[recording.url], s.isActive {
             WorkingView(title: "Transcribing on this Mac", label: s.label, fraction: s.fraction) { center.cancel(recording.url) }
-        } else if let t = center.transcript(for: recording.url) {
-            ready(t)
+        } else if let raw = center.transcript(for: recording.url) {
+            let _ = app.notes.revision
+            // After class notes are made, the cleaned-up transcript is the better read.
+            let cleaned = app.notes.cleanedTranscript(for: recording.url, like: raw)
+            ready(showCleaned ? (cleaned ?? raw) : raw, hasCleaned: cleaned != nil)
         } else {
             VStack(spacing: 14) {
                 Image(systemName: "text.quote").font(.system(size: 34)).foregroundStyle(.secondary)
@@ -78,7 +82,7 @@ struct TranscriptTab: View {
     }
 
     @ViewBuilder
-    private func ready(_ t: Transcript) -> some View {
+    private func ready(_ t: Transcript, hasCleaned: Bool) -> some View {
         let q = search.trimmingCharacters(in: .whitespaces)
         let shown = q.isEmpty ? Array(t.segments.enumerated()) : t.segments.enumerated().filter { $0.element.text.localizedCaseInsensitiveContains(q) }
         let current = t.segmentIndex(at: player.time)
@@ -91,6 +95,14 @@ struct TranscriptTab: View {
                 }
                 .padding(.horizontal, 8).padding(.vertical, 5)
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.06)))
+                if hasCleaned {
+                    Picker("", selection: $showCleaned) {
+                        Text("Cleaned").tag(true)
+                        Text("Original").tag(false)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .help("Cleaned: fixed up by Apple Intelligence while making notes. Original: exactly what speech recognition heard.")
+                }
                 Toggle(isOn: $follow) { Image(systemName: "text.line.first.and.arrowtriangle.forward") }
                     .toggleStyle(.button).help("Follow along while playing")
                 Menu {

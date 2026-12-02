@@ -37,7 +37,7 @@ claude mcp add classrecorder -- /Applications/ClassRecorder.app/Contents/MacOS/C
 ```
 
 Other MCP clients: command `/Applications/ClassRecorder.app/Contents/MacOS/ClassRecorder`, args `["--cli", "mcp"]`.
-Tools (31):
+Tools (30):
 - Recording: start_recording, stop_recording, pause_recording, resume_recording, toggle_mic_mute, get_status, list_devices
 - Library: list_recordings, search_recordings (also searches what was said), get_recording, rename_recording, delete_recording (needs confirm), show_recording, open_app
 - Transcripts & notes: transcribe_recording, get_transcript, make_class_notes, get_class_notes, export_notes_pdf, word_fixes, list_languages
