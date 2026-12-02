@@ -5,3 +5,6 @@ DerivedData/
 .DS_Store
 selftest-out/
 .netlify/
+dist/
+.download-slug
+website/get/
