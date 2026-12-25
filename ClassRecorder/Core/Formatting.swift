@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum Fmt {
     /// 75 → "01:15", 3725 → "1:02:05".
@@ -113,13 +114,37 @@ enum SafeOutput {
         if let source, sameFile(source, destination) { throw Problem.sameAsSource }
     }
 
+    /// Temporary files this process is writing right now.
+    private static let inProgress = OSAllocatedUnfairLock(initialState: Set<URL>())
+
     static func temporary(for destination: URL) -> URL {
-        destination.deletingLastPathComponent()
+        let url = destination.deletingLastPathComponent()
             .appendingPathComponent(".partial-\(UUID().uuidString.prefix(8))-\(destination.lastPathComponent)")
+        inProgress.withLock { _ = $0.insert(url) }
+        return url
     }
 
+    /// Removes a temporary file and the ".sb-…" scratch file AVFoundation writes beside it when a
+    /// movie is optimized for network use. AVFoundation deletes that one lazily, so a command-line
+    /// export that exits straight away left a hidden copy as big as the video.
+    /// The temporary name is unique to one export, so nothing else can match.
+    static func discard(_ temp: URL) {
+        let fm = FileManager.default
+        try? fm.removeItem(at: temp)
+        let folder = temp.deletingLastPathComponent()
+        for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(temp.lastPathComponent + ".sb-") {
+            try? fm.removeItem(at: folder.appendingPathComponent(name))
+        }
+        inProgress.withLock { _ = $0.remove(temp) }
+    }
+
+    /// For a command stopped with Ctrl-C.
+    static func discardAll() { inProgress.withLock { $0 }.forEach(discard) }
+
     /// Puts a finished file in place, replacing an existing regular file at the destination.
+    /// Whatever happens, no temporary file is left.
     static func commit(_ temp: URL, to destination: URL) throws {
+        defer { discard(temp) }
         let fm = FileManager.default
         if fm.fileExists(atPath: destination.path) {
             _ = try fm.replaceItemAt(destination, withItemAt: temp)

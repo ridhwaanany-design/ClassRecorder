@@ -55,10 +55,26 @@ enum CLI {
     Times are seconds or m:ss / h:mm:ss. Cuts without re-encoding finish in seconds.
     """
 
+    /// Ctrl-C (or `kill`) during a file command removes its half-written output before exiting.
+    private static func cleanUpWhenInterrupted() -> [DispatchSourceSignal] {
+        [SIGINT, SIGTERM].map { number in
+            signal(number, SIG_IGN) // the source below handles it instead
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global(qos: .userInteractive))
+            source.setEventHandler {
+                SafeOutput.discardAll()
+                _exit(128 + number)
+            }
+            source.resume()
+            return source
+        }
+    }
+
     static func start() -> Never {
         var args = Array(CommandLine.arguments.drop { $0 != "--cli" }.dropFirst())
         let command = args.isEmpty ? "help" : args.removeFirst()
+        let interrupts = Automation.fileCommands.contains(command) ? cleanUpWhenInterrupted() : []
         Task { @MainActor in
+            defer { withExtendedLifetime(interrupts) {} }
             let code = await run(command, args)
             exit(code)
         }

@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import XCTest
+import os
 @testable import ClassRecorder
 
 final class PauseTimelineTests: XCTestCase {
@@ -371,5 +372,340 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(lib.recordings.isEmpty)
         lib.sortOrder = .largest
         XCTAssertEqual(lib.totalSize, 0)
+    }
+}
+
+/// Re-encoding splits the video into chunks that are encoded at the same time. The result has to be
+/// indistinguishable from one continuous encode.
+final class ParallelExportTests: XCTestCase {
+    private struct Frame: Equatable { let number: Int; let time: CMTime }
+
+    private static let width = 640, height = 360, bits = 12
+    nonisolated(unsafe) private static var cached: (url: URL, times: [CMTime])?
+
+    // MARK: Test media
+
+    /// A frame that carries its own number as a row of black and white blocks.
+    private static func numbered(_ n: Int) -> CVPixelBuffer {
+        let buffer = TestMedia.pixelBuffer(width: width, height: height, luma: UInt8(n % 100))
+        CVPixelBufferLockBaseAddress(buffer, [])
+        let y = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!, stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        let block = width / bits
+        for bit in 0..<bits {
+            for row in 0..<height / 2 { memset(y + row * stride + bit * block, (n >> bit) & 1 == 1 ? 220 : 30, block) }
+        }
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        return buffer
+    }
+
+    private static func number(in buffer: CVPixelBuffer) -> Int {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer), stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        let y = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!.assumingMemoryBound(to: UInt8.self)
+        return (0..<bits).reduce(0) { $0 | (y[h / 4 * stride + (2 * $1 + 1) * w / (2 * bits)] > 125 ? 1 << $1 : 0) }
+    }
+
+    /// Room noise, with a loud tone when `beep` is set.
+    private static func sound(beep: Bool, startFrame: Int) -> CMSampleBuffer {
+        let buffer = TestMedia.audioBuffer(frames: 480, channels: 1, sampleRate: 48_000, frequency: 1000, amplitude: beep ? 0.6 : 0,
+                                           startFrame: startFrame, pts: CMTime(value: CMTimeValue(startFrame), timescale: 48_000))
+        if !beep {
+            let noise = (0..<480).map { _ in Float.random(in: -0.02...0.02) }
+            noise.withUnsafeBytes { _ = CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: CMSampleBufferGetDataBuffer(buffer)!, offsetIntoDestination: 0, dataLength: $0.count) }
+        }
+        return buffer
+    }
+
+    /// 40 s with uneven gaps between frames (like a screen recording), a rotation flag, and
+    /// 0.1 s beeps at 5, 15, 25 and 35 s.
+    private func source() async throws -> (url: URL, times: [CMTime]) {
+        if let c = Self.cached { return c }
+        let url = TestMedia.tempDir("parallel-src").appendingPathComponent("uneven.mov")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: Self.width, AVVideoHeightKey: Self.height,
+            AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                                        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                                        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 3_000_000, AVVideoMaxKeyFrameIntervalDurationKey: 2],
+        ])
+        video.mediaTimeScale = 60_000
+        video.transform = CGAffineTransform(rotationAngle: .pi / 2)
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: nil)
+        let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96_000,
+        ])
+        writer.add(video); writer.add(audio)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        var times: [CMTime] = []
+        var ticks: Int64 = 0, sample = 0
+        let gaps: [Int64] = [2000, 2000, 1000, 3000, 2000, 5000, 1000, 2000, 7000, 2000]
+        while ticks < 40 * 60_000 || sample < 40 * 48_000 {
+            var idle = true
+            if ticks < 40 * 60_000, video.isReadyForMoreMediaData {
+                let t = CMTime(value: ticks, timescale: 60_000)
+                XCTAssertTrue(adaptor.append(Self.numbered(times.count), withPresentationTime: t))
+                times.append(t)
+                ticks += gaps[times.count % gaps.count]
+                idle = false
+            }
+            if sample < 40 * 48_000, audio.isReadyForMoreMediaData {
+                let at = Double(sample) / 48_000
+                let beep = [5.0, 15, 25, 35].contains { at >= $0 && at < $0 + 0.1 }
+                XCTAssertTrue(audio.append(Self.sound(beep: beep, startFrame: sample)))
+                sample += 480
+                idle = false
+            }
+            if ticks >= 40 * 60_000 { video.markAsFinished() }
+            if idle { try await Task.sleep(nanoseconds: 1_000_000) }
+        }
+        audio.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(value: 40, timescale: 1))
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed)
+        Self.cached = (url, times)
+        return (url, times)
+    }
+
+    // MARK: Reading results back
+
+    private func frames(_ asset: AVAsset) async throws -> [Frame] {
+        let reader = try AVAssetReader(asset: asset)
+        let track = try await asset.loadTracks(withMediaType: .video)[0]
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+        reader.add(output)
+        reader.startReading()
+        var out: [Frame] = []
+        while let s = output.copyNextSampleBuffer() {
+            if let image = CMSampleBufferGetImageBuffer(s) { out.append(Frame(number: Self.number(in: image), time: CMSampleBufferGetPresentationTimeStamp(s))) }
+        }
+        XCTAssertEqual(reader.status, .completed)
+        return out
+    }
+
+    /// Stored order: decode times always increase and are never after the display time.
+    private func assertDecodeOrder(_ url: URL, line: UInt = #line) async throws {
+        let asset = AVURLAsset(url: url)
+        let track = try await asset.loadTracks(withMediaType: .video)[0]
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        reader.add(output)
+        reader.startReading()
+        var last = CMTime.negativeInfinity
+        while let s = output.copyNextSampleBuffer() {
+            guard CMSampleBufferGetNumSamples(s) > 0 else { continue }
+            let shown = CMSampleBufferGetPresentationTimeStamp(s)
+            let decoded = CMSampleBufferGetDecodeTimeStamp(s).isValid ? CMSampleBufferGetDecodeTimeStamp(s) : shown
+            XCTAssertGreaterThan(decoded, last, line: line)
+            XCTAssertLessThanOrEqual(decoded, shown, line: line)
+            last = decoded
+        }
+        let formats = try await track.load(.formatDescriptions)
+        XCTAssertEqual(formats.count, 1, "one format for the whole track", line: line)
+    }
+
+    private func assertSameFrames(_ a: [Frame], _ b: [Frame], line: UInt = #line) {
+        XCTAssertEqual(a.map(\.number), b.map(\.number), "same pictures in the same order", line: line)
+        XCTAssertEqual(a.count, b.count, line: line)
+        let worst = zip(a, b).map { abs(($0.time - $1.time).seconds) }.max() ?? 1
+        XCTAssertLessThan(worst, 0.001, "same times", line: line)
+    }
+
+    /// Times (s) at which a beep starts.
+    private func beeps(_ url: URL) async throws -> [Double] {
+        let env = try await AudioEnvelope.analyze(AVURLAsset(url: url), windowSeconds: 0.005)
+        return env.levels.indices.dropFirst().filter { env.levels[$0] > -20 && env.levels[($0 - min($0, 20))..<$0].allSatisfy { $0 < -20 } }.map { Double($0) * 0.005 }
+    }
+
+    private func leftovers(_ url: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)) ?? []).filter { $0.contains(".partial") || $0.contains(".sb-") }
+    }
+
+    private func options(_ codec: VideoCodecOption = .h264, maxHeight: Int? = 180, audio: Int = 160_000) -> MediaTranscoder.Options {
+        .init(fileType: codec == .h264 ? .mp4 : .mov, video: .reencode(maxHeight: maxHeight, codec: codec, quality: .standard), audio: .mix(bitrate: audio))
+    }
+
+    // MARK: Tests
+
+    func testEveryFrameArrivesOnceAndOnTime() async throws {
+        let (src, times) = try await source()
+        let expected = times.enumerated().map { Frame(number: $0.offset, time: $0.element) }
+        assertSameFrames(try await frames(AVURLAsset(url: src)), expected)
+        for (codec, height) in [(VideoCodecOption.h264, 180), (.hevc, 180), (.h264, 360)] {
+            let dest = TestMedia.tempDir("parallel-\(codec)-\(height)").appendingPathComponent(codec == .h264 ? "out.mp4" : "out.mov")
+            let t = MediaTranscoder()
+            let lock = NSLock()
+            var progress: [Double] = []
+            try await t.run(source: src, destination: dest, options: options(codec, maxHeight: height)) { p in lock.withLock { progress.append(p) } }
+            XCTAssertTrue(t.usedParallel)
+            assertSameFrames(try await frames(AVURLAsset(url: dest)), expected)
+            try await assertDecodeOrder(dest)
+            XCTAssertEqual(leftovers(dest), [])
+
+            let asset = AVURLAsset(url: dest)
+            let length = try await asset.load(.duration).seconds
+            XCTAssertEqual(length, 40, accuracy: 0.02)
+            let track = try await asset.loadTracks(withMediaType: .video)[0]
+            let (size, transform, formats) = try await track.load(.naturalSize, .preferredTransform, .formatDescriptions)
+            XCTAssertEqual(Int(size.height), height)
+            XCTAssertEqual(transform.b, 1, accuracy: 0.001, "rotation kept")
+            XCTAssertEqual(CMFormatDescriptionGetExtension(formats[0], extensionKey: kCMFormatDescriptionExtension_YCbCrMatrix) as? String,
+                           kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2 as String, "colours tagged")
+
+            XCTAssertEqual(progress, progress.sorted(), "progress never goes back")
+            XCTAssertEqual(progress.last, 1)
+            XCTAssertGreaterThan(progress.count, 50, "progress moves in small steps")
+        }
+    }
+
+    func testEditedAndSpedUpVideoMatchesSingleStream() async throws {
+        let (src, _) = try await source()
+        var plan = EditPlan(sourceDuration: 40)
+        plan.cut([.init(start: 3.013, end: 7.7), .init(start: 19.99, end: 21.4)])
+        plan.speed = 1.5
+        let comp = try await EditRenderer.composition(source: AVURLAsset(url: src), plan: plan)
+        let dir = TestMedia.tempDir("parallel-edit")
+        let fast = MediaTranscoder(), single = MediaTranscoder()
+        single.allowsParallel = false
+        let a = dir.appendingPathComponent("fast.mov"), b = dir.appendingPathComponent("single.mov")
+        try await fast.run(asset: comp, destination: a, options: options(.hevc))
+        try await single.run(asset: comp, destination: b, options: options(.hevc))
+        XCTAssertTrue(fast.usedParallel)
+        XCTAssertFalse(single.usedParallel)
+        let got = try await frames(AVURLAsset(url: a)), wanted = try await frames(comp)
+        XCTAssertEqual(got.map(\.number), wanted.map(\.number), "same pictures in the same order")
+        XCTAssertLessThan(zip(got, wanted).map { abs(($0.time - $1.time).seconds) }.max() ?? 1, 0.001)
+        let old = try await frames(AVURLAsset(url: b))
+        XCTAssertEqual(got.count, old.count)
+        try await assertDecodeOrder(a)
+        let (x, y) = (try await beeps(a), try await beeps(b))
+        XCTAssertEqual(x.count, y.count)
+        for (i, j) in zip(x, y) { XCTAssertEqual(i, j, accuracy: 0.011, "sound stays with the picture") }
+        XCTAssertGreaterThan(x.count, 1)
+    }
+
+    func testAudioIsCopiedOnlyWhenThatIsHarmless() async throws {
+        let (src, _) = try await source()
+        let asset = AVURLAsset(url: src)
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        let same = await MediaTranscoder.canCopyAudio(asset: asset, tracks: audio, targetBitrate: 160_000)
+        XCTAssertTrue(same)
+        let smaller = await MediaTranscoder.canCopyAudio(asset: asset, tracks: audio, targetBitrate: 64_000)
+        XCTAssertFalse(smaller, "the source is above the target")
+        let several = await MediaTranscoder.canCopyAudio(asset: asset, tracks: audio + audio, targetBitrate: 160_000)
+        XCTAssertFalse(several, "several tracks have to be mixed")
+        let comp = try await EditRenderer.composition(source: asset, plan: EditPlan(sourceDuration: 40))
+        let edited = await MediaTranscoder.canCopyAudio(asset: comp, tracks: try await comp.loadTracks(withMediaType: .audio), targetBitrate: 160_000)
+        XCTAssertFalse(edited, "edits go through the mixer")
+
+        let want = try await beeps(src)
+        XCTAssertEqual(want.count, 4)
+        for target in [160_000, 64_000] { // copied, then re-encoded
+            let dest = TestMedia.tempDir("parallel-audio-\(target)").appendingPathComponent("a.mp4")
+            let t = MediaTranscoder()
+            try await t.run(source: src, destination: dest, options: options(audio: target))
+            XCTAssertTrue(t.usedParallel)
+            let got = try await beeps(dest)
+            XCTAssertEqual(got.count, 4)
+            for (g, w) in zip(got, want) { XCTAssertEqual(g, w, accuracy: 0.006, "in sync at target \(target)") }
+        }
+    }
+
+    func testFailingChunkFallsBackToSingleStream() async throws {
+        let (src, times) = try await source()
+        let dest = TestMedia.tempDir("parallel-fallback").appendingPathComponent("out.mp4")
+        let t = MediaTranscoder()
+        t.chunkHook = { if $0 == 2 { throw CocoaError(.featureUnsupported) } }
+        try await t.run(source: src, destination: dest, options: options())
+        XCTAssertFalse(t.usedParallel)
+        assertSameFrames(try await frames(AVURLAsset(url: dest)), times.enumerated().map { Frame(number: $0.offset, time: $0.element) })
+        XCTAssertEqual(leftovers(dest), [])
+    }
+
+    func testCancelStopsQuicklyAndLeavesNothing() async throws {
+        let (src, _) = try await source()
+        for single in [false, true] {
+            let dest = TestMedia.tempDir("parallel-cancel-\(single)").appendingPathComponent("out.mp4")
+            let t = MediaTranscoder()
+            t.allowsParallel = !single
+            let asked = OSAllocatedUnfairLock(initialState: Date?.none)
+            do {
+                try await t.run(source: src, destination: dest, options: options()) { p in
+                    if p > 0.3, asked.withLock({ d in defer { d = d ?? Date() }; return d == nil }) { t.cancel() }
+                }
+                XCTFail("should throw")
+            } catch MediaTranscoder.TranscodeError.cancelled {
+            } catch { XCTFail("\(error)") }
+            XCTAssertLessThan(Date().timeIntervalSince(asked.withLock { $0 } ?? .distantPast), 2)
+            let files = try FileManager.default.contentsOfDirectory(atPath: dest.deletingLastPathComponent().path)
+            XCTAssertEqual(files, [], "single stream: \(single)")
+        }
+    }
+
+    func testShortVideoUsesSingleStream() async throws {
+        let (src, _) = try await source()
+        var plan = EditPlan(sourceDuration: 40)
+        plan.trim(start: 0, end: 5)
+        let comp = try await EditRenderer.composition(source: AVURLAsset(url: src), plan: plan)
+        let t = MediaTranscoder()
+        try await t.run(asset: comp, destination: TestMedia.tempDir("parallel-short").appendingPathComponent("s.mp4"), options: options())
+        XCTAssertFalse(t.usedParallel)
+    }
+
+    /// The command-line tool exits as soon as it is done, which used to strand AVFoundation's scratch file.
+    func testCommandLineExportLeavesNoHiddenFiles() async throws {
+        let (src, _) = try await source()
+        let dir = TestMedia.tempDir("parallel-cli")
+        func command(_ output: URL) throws -> Process {
+            let p = Process()
+            p.executableURL = Bundle.main.executableURL
+            p.arguments = ["--cli", "export", src.path, "--preset", "compatible1080", "--output", output.path]
+            p.standardOutput = Pipe()
+            p.standardError = FileHandle.nullDevice
+            try p.run()
+            return p
+        }
+        let done = dir.appendingPathComponent("done.mp4")
+        let ok = try command(done)
+        let text = (ok.standardOutput as! Pipe).fileHandleForReading.readDataToEndOfFile()
+        ok.waitUntilExit()
+        XCTAssertEqual(ok.terminationStatus, 0)
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: text) as? [String: Any])
+        XCTAssertEqual(json["ok"] as? Bool, true)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["done.mp4"])
+
+        // Ctrl-C once the output has been started.
+        let stopped = try command(dir.appendingPathComponent("stopped.mp4"))
+        let deadline = Date().addingTimeInterval(20)
+        while leftovers(done).isEmpty, stopped.isRunning, Date() < deadline { usleep(2_000) }
+        XCTAssertTrue(stopped.isRunning, "interrupted while exporting")
+        stopped.interrupt()
+        stopped.waitUntilExit()
+        XCTAssertEqual(stopped.terminationStatus, 130)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["done.mp4"])
+    }
+
+    func testDecodeClock() throws {
+        func t(_ v: [Int64]) -> [CMTime] { v.map { CMTime(value: $0, timescale: 600) } }
+        // Shown 0 20 40 60 80 stored as I P B b b, then a chunk that reorders more deeply and has uneven gaps.
+        let chunks: [[Int64]] = [[0, 80, 40, 20, 60], [100, 260, 180, 120, 110, 130, 200, 190, 210], [300], [320, 340, 900]]
+        for order in [chunks, [chunks[2], chunks[3]].map { $0 }] {
+            var clock = DecodeClock(timeScale: 600)
+            var last = CMTime.negativeInfinity
+            for chunk in order {
+                let decode = try clock.times(t(chunk))
+                XCTAssertEqual(decode.count, chunk.count)
+                for (d, shown) in zip(decode, t(chunk)) {
+                    XCTAssertGreaterThan(d, last)
+                    XCTAssertLessThanOrEqual(d, shown)
+                    last = d
+                }
+            }
+        }
+        var clock = DecodeClock(timeScale: 600)
+        _ = try clock.times(t([0, 20]))
+        XCTAssertThrowsError(try clock.times(t([20, 40])), "a frame repeated across a join is caught")
     }
 }

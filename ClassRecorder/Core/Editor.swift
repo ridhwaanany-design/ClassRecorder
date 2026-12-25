@@ -272,7 +272,7 @@ enum EditRenderer {
                 try await session.export(to: temp, as: fileType)
                 try SafeOutput.commit(temp, to: destination)
             } catch {
-                try? FileManager.default.removeItem(at: temp)
+                SafeOutput.discard(temp)
                 throw RenderError.exportFailed(error.localizedDescription)
             }
             progress?(1)
